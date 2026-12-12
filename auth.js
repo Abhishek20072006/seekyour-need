@@ -1,0 +1,1546 @@
+import { getSupabase, isSupabaseConfigured } from "./supabase";
+
+const USERS_KEY = "seekyourneed_users";
+const CURRENT_USER_KEY = "seekyourneed_current_user";
+const REQUESTS_KEY = "seekyourneed_requests";
+const WORKER_PROFILES_KEY = "seekyourneed_worker_profiles";
+
+// -------------------- STORAGE HELPERS --------------------
+
+function readStorage(key, fallback = []) {
+  try {
+    const value = localStorage.getItem(key);
+    return value ? JSON.parse(value) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    console.error("Unable to save data:", error);
+    throw new Error("Unable to save data in this browser.", {
+      cause: error,
+    });
+  }
+}
+
+function createId() {
+  return (
+    globalThis.crypto?.randomUUID?.() ||
+    `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
+}
+
+function normalizeRole(role) {
+  const value = String(role || "customer").trim().toLowerCase();
+  return ["worker", "admin"].includes(value) ? value : "customer";
+}
+
+function emitWorkerUpdate() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("seekyourneed-workers-updated"));
+    window.dispatchEvent(
+      new Event("seekyourneed-worker-availability-change")
+    );
+    window.dispatchEvent(new Event("seekyourneed-auth-change"));
+  }
+}
+
+function normalizeList(value) {
+  if (Array.isArray(value)) return value;
+
+  if (typeof value === "string") {
+    return value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  return [];
+}
+
+function normalizeProfile(profile = {}) {
+  const verificationStatus = String(
+    profile.verificationStatus ||
+      (profile.verified === true ? "approved" : "pending")
+  ).toLowerCase();
+
+  return {
+    ...profile,
+    id: profile.id || profile.userId || "",
+    userId: profile.userId || profile.id || "",
+    name: String(profile.name || profile.fullName || ""),
+    email: String(profile.email || "").toLowerCase(),
+    photo: String(profile.photo || profile.profilePhoto || ""),
+    phone: String(profile.phone || ""),
+    category: String(profile.category || profile.profession || "Other"),
+    profession: String(profile.profession || profile.category || "Other"),
+    skills: normalizeList(profile.skills),
+    workingLocations: normalizeList(profile.workingLocations),
+    serviceCities: normalizeList(
+      profile.serviceCities || profile.service_cities || profile.citiesServed
+    ),
+    serviceLocalities: normalizeList(
+      profile.serviceLocalities ||
+        profile.service_localities ||
+        profile.localitiesServed
+    ),
+    experience: Number(profile.experience || 0),
+    price: Number(profile.price || 0),
+    available: Boolean(
+      profile.available ?? profile.availableToday ?? false
+    ),
+    availableToday: Boolean(
+      profile.availableToday ?? profile.available ?? false
+    ),
+    description: String(profile.description || ""),
+    location: String(profile.location || ""),
+    workingDays: normalizeList(profile.workingDays),
+    workingHours: String(profile.workingHours || ""),
+    rating: Number(profile.rating || 0),
+    reviews: Array.isArray(profile.reviews) ? profile.reviews : [],
+    verificationStatus,
+    verified: profile.verified === true && verificationStatus === "approved",
+    createdAt: profile.createdAt || new Date().toISOString(),
+    updatedAt: profile.updatedAt || new Date().toISOString(),
+  };
+}
+
+function profileFromSupabaseRow(row) {
+  if (!row) return null;
+
+  return normalizeProfile({
+    ...row,
+    userId: row.id,
+    fullName: row.full_name,
+    verificationStatus: row.verification_status,
+    verified: row.verification_status === "approved",
+    serviceCities: row.service_cities,
+    serviceLocalities: row.service_localities,
+    workingDays: row.working_days,
+    workingHours: row.working_hours,
+    workingLocations: row.working_locations,
+    photo: row.photo_url || row.photo,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  });
+}
+
+function reviewFromSupabaseRow(row) {
+  return {
+    id: row.id,
+    serviceRequestId: row.service_request_id,
+    workerId: row.worker_id,
+    customerId: row.customer_id,
+    customerName: "Customer",
+    rating: Number(row.rating),
+    comment: row.comment || "",
+    createdAt: row.created_at,
+  };
+}
+
+function assertAdmin() {
+  if (getCurrentUser()?.role !== "admin") {
+    throw new Error("Only an administrator can access this information.");
+  }
+}
+
+function cacheWorkerProfile(profile) {
+  const profiles = getWorkerProfiles();
+  const index = profiles.findIndex(
+    (item) => String(item.userId || item.id) === String(profile.userId)
+  );
+
+  if (index >= 0) {
+    profiles[index] = profile;
+  } else {
+    profiles.push(profile);
+  }
+
+  writeStorage(WORKER_PROFILES_KEY, profiles);
+  emitWorkerUpdate();
+}
+
+function serviceRequestFromRow(row) {
+  return {
+    ...row,
+    userId: row.customer_id,
+    customerName: row.customer_name,
+    customerEmail: row.customer_email,
+    workerId: row.worker_id || "",
+    workerUserId: row.worker_id || "",
+    workerName: row.worker_name || "",
+    workerPhone: row.worker_phone || "",
+    serviceName: row.service_name,
+    serviceAddress: row.service_address,
+    location: row.service_address,
+    bookingDate: row.booking_date || "",
+    bookingTime: row.booking_time || "",
+    paymentMethod: row.payment_method || "",
+    paymentType: row.payment_method || "",
+    estimatedPrice: Number(row.estimated_price || 0),
+    paymentStatus: row.payment_status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function serviceRequestToRow(request) {
+  return {
+    customer_id: request.userId,
+    customer_name: request.customerName,
+    customer_email: request.customerEmail,
+    worker_id: request.workerId || null,
+    worker_name: request.workerName || "",
+    worker_phone: request.workerPhone || "",
+    service_name: request.serviceName || "",
+    service_address: request.serviceAddress || request.location || "",
+    booking_date: request.bookingDate || null,
+    booking_time: request.bookingTime || null,
+    payment_method: request.paymentMethod || request.paymentType || null,
+    estimated_price: request.estimatedPrice || 0,
+    payment_status: request.paymentStatus || "Pending",
+    details: request.details || "",
+  };
+}
+
+// -------------------- USERS / AUTHENTICATION --------------------
+
+export function getUsers() {
+  const users = readStorage(USERS_KEY, []);
+  return Array.isArray(users) ? users : [];
+}
+
+export async function createAccount(form = {}) {
+  const name = String(form.name || form.fullName || "").trim();
+  const email = String(form.email || "").trim().toLowerCase();
+  const password = String(form.password || "");
+  const role = normalizeRole(
+    form.role || form.accountType || form.userType
+  );
+
+  if (!name || !email || !password) {
+    throw new Error("Please fill in all required fields.");
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("Please enter a valid email address.");
+  }
+
+  if (password.length < 6) {
+    throw new Error("Password must contain at least 6 characters.");
+  }
+
+  if (isSupabaseConfigured) {
+    const supabase = getSupabase();
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          name,
+          full_name: name,
+          role,
+          phone: form.phone || "",
+          profession: form.profession || form.category || "Other",
+          category: form.category || form.profession || "Other",
+          location: form.location || "",
+          experience: Number(form.experience || 0),
+          description: form.description || "",
+          skills: normalizeList(form.skills),
+          available: form.available ?? form.availableToday ?? true,
+        },
+      },
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    if (data?.user) {
+      if (data.session) {
+        const currentUser = {
+          id: data.user.id,
+          name,
+          fullName: name,
+          email: data.user.email,
+          role,
+          phone: form.phone || "",
+        };
+
+        writeStorage(CURRENT_USER_KEY, currentUser);
+
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("seekyourneed-auth-change"));
+        }
+      }
+
+      const workerProfilePayload = {
+        ...form,
+        id: data.user.id,
+        userId: data.user.id,
+        name,
+        email,
+        phone: form.phone || "",
+        profession: form.profession || form.category || "Other",
+        category: form.category || form.profession || "Other",
+        location: form.location || "",
+        experience: form.experience || 0,
+        description: form.description || "",
+        skills: form.skills || [],
+        available: form.available ?? form.availableToday ?? true,
+        verificationStatus: role === "worker" ? "pending" : "approved",
+        verified: role !== "worker",
+      };
+
+      if (role === "worker") {
+        const profiles = getWorkerProfiles();
+        writeStorage(WORKER_PROFILES_KEY, [
+          ...profiles,
+          normalizeProfile(workerProfilePayload),
+        ]);
+        emitWorkerUpdate();
+      }
+
+      return {
+        id: data.user.id,
+        name,
+        fullName: name,
+        email,
+        role,
+        verificationStatus:
+          role === "worker" ? "pending" : "approved",
+      };
+    }
+  }
+
+  const users = getUsers();
+
+  if (
+    users.some(
+      (user) => String(user.email || "").toLowerCase() === email
+    )
+  ) {
+    throw new Error("An account with this email already exists.");
+  }
+
+  const now = new Date().toISOString();
+
+  const newUser = {
+    id: createId(),
+    name,
+    fullName: name,
+    email,
+    password,
+    role,
+    createdAt: now,
+    ...(role === "worker"
+      ? { verificationStatus: "pending", verified: false }
+      : {}),
+  };
+
+  writeStorage(USERS_KEY, [...users, newUser]);
+
+  // Create a worker profile automatically for worker registrations.
+  if (role === "worker") {
+    const profiles = getWorkerProfiles();
+
+    const profile = normalizeProfile({
+      ...form,
+      id: newUser.id,
+      userId: newUser.id,
+      name,
+      email,
+      phone: form.phone || "",
+      profession: form.profession || form.category || "Other",
+      category: form.category || form.profession || "Other",
+      location: form.location || "",
+      experience: form.experience || 0,
+      description: form.description || "",
+      skills: form.skills || [],
+      available: form.available ?? form.availableToday ?? true,
+      verificationStatus: "pending",
+      verified: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    writeStorage(WORKER_PROFILES_KEY, [...profiles, profile]);
+    emitWorkerUpdate();
+  }
+
+  return {
+    id: newUser.id,
+    name,
+    fullName: name,
+    email,
+    role,
+    verificationStatus: newUser.verificationStatus,
+  };
+}
+
+export const registerUser = createAccount;
+export const register = createAccount;
+
+export async function loginUser(email, password, expectedRole) {
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+
+  if (isSupabaseConfigured) {
+    try {
+      const supabase = getSupabase();
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalizedEmail,
+        password: String(password || ""),
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      const user = data?.user;
+      if (!user) {
+        throw new Error("Invalid email or password.");
+      }
+
+      const { data: profileRow, error: profileError } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (profileError) {
+        throw new Error(
+          `Signed in, but unable to load your profile: ${profileError.message}`,
+          { cause: profileError }
+        );
+      }
+
+      if (!profileRow) {
+        throw new Error(
+          "Your account profile was not found. Ensure the Supabase profiles table and signup trigger are set up."
+        );
+      }
+
+      const profile = profileFromSupabaseRow(profileRow);
+      const role = normalizeRole(profileRow.role);
+
+      if (expectedRole && role !== normalizeRole(expectedRole)) {
+        await supabase.auth.signOut();
+        throw new Error(
+          `This account is not registered as a ${expectedRole}.`
+        );
+      }
+
+      const currentUser = {
+        id: user.id,
+        name: profile.name,
+        fullName: profile.name,
+        email: user.email,
+        role,
+        phone: profile.phone,
+      };
+
+      if (role === "worker") {
+        cacheWorkerProfile(profile);
+      }
+
+      writeStorage(CURRENT_USER_KEY, currentUser);
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("seekyourneed-auth-change"));
+      }
+
+      return currentUser;
+    } catch (error) {
+      if (typeof error?.message === "string" && error.message.toLowerCase().includes("invalid login credentials")) {
+        throw new Error("Invalid email or password.", { cause: error });
+      }
+      throw error;
+    }
+  }
+
+  const user = getUsers().find(
+    (item) =>
+      String(item.email || "").toLowerCase() === normalizedEmail &&
+      item.password === String(password || "")
+  );
+
+  if (!user) {
+    throw new Error("Invalid email or password.");
+  }
+
+  const role = normalizeRole(
+    user.role || user.accountType || user.userType
+  );
+
+  if (expectedRole && role !== normalizeRole(expectedRole)) {
+    throw new Error(
+      `This account is not registered as a ${expectedRole}.`
+    );
+  }
+
+  const currentUser = {
+    id: user.id,
+    name: user.name || user.fullName || "",
+    fullName: user.fullName || user.name || "",
+    email: user.email,
+    role,
+    phone: user.phone || "",
+  };
+
+  writeStorage(CURRENT_USER_KEY, currentUser);
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("seekyourneed-auth-change"));
+  }
+
+  return currentUser;
+}
+
+export const login = loginUser;
+
+export function getCurrentUser() {
+  return readStorage(CURRENT_USER_KEY, null);
+}
+
+export async function logoutUser() {
+  if (isSupabaseConfigured) {
+    try {
+      const supabase = getSupabase();
+      await supabase.auth.signOut();
+    } catch (error) {
+      console.warn("Supabase sign-out failed:", error);
+    }
+  }
+
+  localStorage.removeItem(CURRENT_USER_KEY);
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("seekyourneed-auth-change"));
+  }
+}
+
+export const logout = logoutUser;
+
+export function isLoggedIn() {
+  return Boolean(getCurrentUser());
+}
+
+// -------------------- WORKER PROFILES --------------------
+
+export function getWorkerProfiles() {
+  const profiles = readStorage(WORKER_PROFILES_KEY, []);
+
+  return Array.isArray(profiles)
+    ? profiles.map(normalizeProfile)
+    : [];
+}
+
+// Only admin-approved workers appear on the customer-facing page.
+export function getPublicWorkerProfiles() {
+  return getWorkerProfiles().filter(
+    (profile) =>
+      profile.userId &&
+      profile.verificationStatus === "approved" &&
+      profile.verified === true
+  );
+}
+
+export async function fetchPublicWorkerProfiles() {
+  if (!isSupabaseConfigured) {
+    return getPublicWorkerProfiles();
+  }
+
+  const { data, error } = await getSupabase()
+    .from("public_worker_profile_details")
+    .select("*");
+
+  if (error) {
+    throw new Error(`Unable to load approved workers: ${error.message}`, {
+      cause: error,
+    });
+  }
+
+  const workers = (data || []).map(profileFromSupabaseRow);
+  const workerIds = workers.map((worker) => worker.userId || worker.id);
+
+  if (workerIds.length === 0) return workers;
+
+  const { data: reviewRows, error: reviewsError } = await getSupabase()
+    .from("worker_reviews")
+    .select("id, worker_id, rating, comment, created_at")
+    .in("worker_id", workerIds)
+    .order("created_at", { ascending: false });
+
+  if (reviewsError) {
+    throw new Error(`Unable to load worker reviews: ${reviewsError.message}`, {
+      cause: reviewsError,
+    });
+  }
+
+  const reviewsByWorker = new Map();
+  for (const row of reviewRows || []) {
+    const workerId = String(row.worker_id);
+    const reviews = reviewsByWorker.get(workerId) || [];
+    reviews.push(reviewFromSupabaseRow(row));
+    reviewsByWorker.set(workerId, reviews);
+  }
+
+  return workers.map((worker) => {
+    const reviews = reviewsByWorker.get(String(worker.userId || worker.id)) || [];
+    const rating =
+      reviews.length > 0
+        ? reviews.reduce((total, review) => total + review.rating, 0) /
+          reviews.length
+        : 0;
+    return { ...worker, reviews, rating };
+  });
+}
+
+export function getWorkerProfile(userId) {
+  if (!userId) return null;
+
+  return (
+    getWorkerProfiles().find(
+      (profile) =>
+        String(profile.userId || profile.id) === String(userId)
+    ) || null
+  );
+}
+
+export async function updateWorkerProfile(profileData = {}) {
+  const user = getCurrentUser();
+
+  if (!user?.id) {
+    throw new Error("Please log in before saving your worker profile.");
+  }
+
+  if (user.role && user.role !== "worker") {
+    throw new Error("Only worker accounts can update a worker profile.");
+  }
+
+  if (
+    !profileData ||
+    typeof profileData !== "object" ||
+    Array.isArray(profileData)
+  ) {
+    throw new Error("Invalid worker profile data.");
+  }
+
+  const profiles = getWorkerProfiles();
+
+  const index = profiles.findIndex(
+    (profile) =>
+      String(profile.userId || profile.id) === String(user.id)
+  );
+
+  const previous = index >= 0 ? profiles[index] : {};
+
+  const updated = normalizeProfile({
+    ...previous,
+    ...profileData,
+    id: user.id,
+    userId: user.id,
+    name:
+      profileData.name ||
+      profileData.fullName ||
+      previous.name ||
+      user.name ||
+      "",
+    email: profileData.email || previous.email || user.email || "",
+    // A worker cannot approve themselves by editing their profile.
+    verificationStatus: previous.verificationStatus || "pending",
+    verified: previous.verified === true,
+    updatedAt: new Date().toISOString(),
+  });
+
+  if (isSupabaseConfigured) {
+    let photoUrl = updated.photo;
+    if (photoUrl.startsWith("data:image/")) {
+      const photoBlob = await fetch(photoUrl).then((response) => response.blob());
+      const extension = photoBlob.type.split("/")[1]?.replace("jpeg", "jpg") || "img";
+      const photoPath = `${user.id}/${createId()}.${extension}`;
+      const { error: uploadError } = await getSupabase()
+        .storage.from("worker-photos")
+        .upload(photoPath, photoBlob, {
+          contentType: photoBlob.type,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        throw new Error(`Unable to upload your profile photo: ${uploadError.message}`, {
+          cause: uploadError,
+        });
+      }
+
+      const { data: publicPhoto } = getSupabase()
+        .storage.from("worker-photos")
+        .getPublicUrl(photoPath);
+      photoUrl = publicPhoto.publicUrl;
+    }
+
+    const { data, error } = await getSupabase()
+      .from("profiles")
+      .update({
+        full_name: updated.name,
+        phone: updated.phone,
+        profession: updated.profession,
+        category: updated.category,
+        location: updated.location,
+        experience: updated.experience,
+        price: updated.price,
+        description: updated.description,
+        skills: updated.skills,
+        service_cities: updated.serviceCities,
+        service_localities: updated.serviceLocalities,
+        working_days: updated.workingDays,
+        working_hours: updated.workingHours,
+        working_locations: updated.workingLocations,
+        photo_url: photoUrl,
+        available: updated.available,
+        updated_at: updated.updatedAt,
+      })
+      .eq("id", user.id)
+      .select("*")
+      .single();
+
+    if (error) {
+      throw new Error(`Unable to save your profile: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    const savedProfile = profileFromSupabaseRow(data);
+    cacheWorkerProfile(savedProfile);
+    return savedProfile;
+  }
+
+  if (index >= 0) {
+    profiles[index] = updated;
+  } else {
+    profiles.push(updated);
+  }
+
+  writeStorage(WORKER_PROFILES_KEY, profiles);
+  emitWorkerUpdate();
+
+  return updated;
+}
+
+// -------------------- ADMIN WORKER VERIFICATION --------------------
+
+export async function getAdminWorkerRecords() {
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("profiles")
+      .select("*")
+      .eq("role", "worker")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      throw new Error(`Unable to load worker applications: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return (data || []).map((row) => ({
+      ...profileFromSupabaseRow(row),
+      role: "worker",
+      fullName: row.full_name,
+      verificationStatus: row.verification_status,
+      verified: row.verification_status === "approved",
+    }));
+  }
+
+  const workerUsers = getUsers().filter(
+    (user) =>
+      normalizeRole(user.role || user.accountType || user.userType) ===
+      "worker"
+  );
+
+  const profiles = getWorkerProfiles();
+
+  return workerUsers.map((user) => {
+    const profile =
+      profiles.find(
+        (item) => String(item.userId || item.id) === String(user.id)
+      ) || {};
+
+    const status = String(
+      profile.verificationStatus ||
+        user.verificationStatus ||
+        (profile.verified === true || user.verified === true
+          ? "approved"
+          : "pending")
+    ).toLowerCase();
+
+    return {
+      ...profile,
+      id: user.id,
+      userId: user.id,
+      name: profile.name || user.name || user.fullName || "Worker",
+      fullName: profile.name || user.name || user.fullName || "Worker",
+      email: user.email || profile.email || "",
+      role: "worker",
+      phone: profile.phone || user.phone || "",
+      profession:
+        profile.profession || profile.category || user.profession || "Other",
+      category:
+        profile.category || profile.profession || user.profession || "Other",
+      location: profile.location || user.location || "",
+      experience: profile.experience || user.experience || 0,
+      description: profile.description || user.description || "",
+      verificationStatus: status,
+      verified:
+        status === "approved" &&
+        (profile.verified === true || user.verified === true),
+      createdAt: profile.createdAt || user.createdAt || "",
+    };
+  });
+}
+
+export async function setWorkerVerification(workerId, status) {
+  const admin = getCurrentUser();
+
+  if (!admin || admin.role !== "admin") {
+    throw new Error("Only an admin can verify worker applications.");
+  }
+
+  const nextStatus = String(status || "").trim().toLowerCase();
+
+  if (!["pending", "approved", "rejected"].includes(nextStatus)) {
+    throw new Error("Invalid verification status.");
+  }
+
+  const id = String(workerId || "");
+
+  if (!id) {
+    throw new Error("Worker ID is missing.");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("profiles")
+      .update({
+        verification_status: nextStatus,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .eq("role", "worker")
+      .select("*")
+      .single();
+
+    if (error) {
+      throw new Error(`Unable to update worker verification: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    const updatedProfile = profileFromSupabaseRow(data);
+    cacheWorkerProfile(updatedProfile);
+    return updatedProfile;
+  }
+
+  const users = getUsers();
+
+  const userIndex = users.findIndex(
+    (user) =>
+      String(user.id) === id &&
+      normalizeRole(user.role || user.accountType || user.userType) ===
+        "worker"
+  );
+
+  if (userIndex < 0) {
+    throw new Error("Worker account not found.");
+  }
+
+  users[userIndex] = {
+    ...users[userIndex],
+    role: "worker",
+    verificationStatus: nextStatus,
+    verified: nextStatus === "approved",
+    updatedAt: new Date().toISOString(),
+  };
+
+  writeStorage(USERS_KEY, users);
+
+  const profiles = getWorkerProfiles();
+
+  const profileIndex = profiles.findIndex(
+    (profile) => String(profile.userId || profile.id) === id
+  );
+
+  const previous = profileIndex >= 0 ? profiles[profileIndex] : {};
+
+  const updated = normalizeProfile({
+    ...previous,
+    id,
+    userId: id,
+    name:
+      previous.name ||
+      users[userIndex].name ||
+      users[userIndex].fullName ||
+      "Worker",
+    email: previous.email || users[userIndex].email || "",
+    verificationStatus: nextStatus,
+    verified: nextStatus === "approved",
+    updatedAt: new Date().toISOString(),
+  });
+
+  if (profileIndex >= 0) {
+    profiles[profileIndex] = updated;
+  } else {
+    profiles.push(updated);
+  }
+
+  writeStorage(WORKER_PROFILES_KEY, profiles);
+  emitWorkerUpdate();
+
+  return updated;
+}
+
+// -------------------- SERVICE REQUESTS / BOOKINGS --------------------
+
+export function getServiceRequests() {
+  const requests = readStorage(REQUESTS_KEY, []);
+  return Array.isArray(requests) ? requests : [];
+}
+
+export async function createServiceRequest(requestData = {}) {
+  const user = getCurrentUser();
+
+  if (!user) {
+    throw new Error("Please log in before requesting a service.");
+  }
+
+  if (user.role === "worker") {
+    throw new Error(
+      "Worker accounts cannot submit customer service requests."
+    );
+  }
+
+  if (
+    !requestData ||
+    typeof requestData !== "object" ||
+    Array.isArray(requestData)
+  ) {
+    throw new Error("Invalid service request.");
+  }
+
+  const bookingDate =
+    requestData.bookingDate ||
+    requestData.preferredDate ||
+    requestData.scheduledDate ||
+    "";
+
+  const bookingTime =
+    requestData.bookingTime ||
+    requestData.preferredTime ||
+    requestData.scheduledTime ||
+    requestData.serviceTime ||
+    "";
+
+  const paymentMethod = String(
+    requestData.paymentMethod || requestData.paymentType || ""
+  ).trim();
+
+  const validPaymentMethods = ["Cash", "UPI"];
+
+  if (
+    bookingDate &&
+    !/^\d{4}-\d{2}-\d{2}$/.test(String(bookingDate))
+  ) {
+    throw new Error("Please provide a valid booking date.");
+  }
+
+  if (
+    bookingTime &&
+    !/^\d{2}:\d{2}$/.test(String(bookingTime))
+  ) {
+    throw new Error("Please provide a valid booking time.");
+  }
+
+  if (
+    paymentMethod &&
+    !validPaymentMethods.includes(paymentMethod)
+  ) {
+    throw new Error("Payment method must be Cash, UPI, or Card.");
+  }
+
+  const estimatedPrice = Number(
+    requestData.estimatedPrice ?? requestData.price ?? 0
+  );
+
+  const now = new Date().toISOString();
+
+  const newRequest = {
+    ...requestData,
+
+    id: createId(),
+    userId: user.id,
+    customerName: user.name || user.fullName || "",
+    customerEmail: user.email || "",
+
+    serviceName: requestData.serviceName || requestData.service || "",
+
+    workerId: requestData.workerId || requestData.workerUserId || "",
+    workerUserId: requestData.workerUserId || requestData.workerId || "",
+    workerName: requestData.workerName || "",
+    workerPhone: requestData.workerPhone || "",
+
+    location:
+      requestData.location ||
+      requestData.serviceAddress ||
+      requestData.address ||
+      "",
+
+    serviceAddress:
+      requestData.serviceAddress ||
+      requestData.location ||
+      requestData.address ||
+      "",
+
+    // Booking date aliases
+    bookingDate,
+    preferredDate: requestData.preferredDate || bookingDate,
+    scheduledDate: requestData.scheduledDate || bookingDate,
+
+    // Booking time aliases
+    bookingTime,
+    preferredTime: requestData.preferredTime || bookingTime,
+    scheduledTime: requestData.scheduledTime || bookingTime,
+    serviceTime: requestData.serviceTime || bookingTime,
+
+    // Payment and estimated cost
+    paymentType: requestData.paymentType || paymentMethod || "",
+    paymentMethod: paymentMethod || "",
+    estimatedPrice: Number.isFinite(estimatedPrice) ? estimatedPrice : 0,
+    paymentStatus: requestData.paymentStatus || "Pending",
+
+    details: requestData.details || requestData.description || "",
+
+    status: "Pending",
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("service_requests")
+      .insert(serviceRequestToRow(newRequest))
+      .select("*")
+      .single();
+
+    if (error) {
+      throw new Error(`Unable to submit service request: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return serviceRequestFromRow(data);
+  }
+
+  const requests = getServiceRequests();
+
+  writeStorage(REQUESTS_KEY, [...requests, newRequest]);
+
+  return newRequest;
+}
+
+export async function getMyServiceRequests() {
+  const user = getCurrentUser();
+
+  if (!user) return [];
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("service_requests")
+      .select("*")
+      .eq("customer_id", user.id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      throw new Error(`Unable to load your service requests: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    const requests = (data || []).map(serviceRequestFromRow);
+    const requestIds = requests.map((request) => request.id);
+    if (requestIds.length === 0) return requests;
+
+    const { data: reviews, error: reviewsError } = await getSupabase()
+      .from("worker_reviews")
+      .select("service_request_id, rating, comment, created_at")
+      .in("service_request_id", requestIds);
+
+    if (reviewsError) {
+      throw new Error(`Unable to load your submitted reviews: ${reviewsError.message}`, {
+        cause: reviewsError,
+      });
+    }
+
+    const reviewsByRequest = new Map(
+      (reviews || []).map((review) => [
+        String(review.service_request_id),
+        {
+          rating: Number(review.rating),
+          comment: review.comment || "",
+          createdAt: review.created_at,
+        },
+      ])
+    );
+    return requests.map((request) => ({
+      ...request,
+      review: reviewsByRequest.get(String(request.id)) || null,
+    }));
+  }
+
+  return getServiceRequests()
+    .filter((request) => String(request.userId) === String(user.id))
+    .map((request) => {
+      const worker = getWorkerProfile(request.workerId || request.workerUserId);
+      const review = worker?.reviews?.find(
+        (item) => String(item.serviceRequestId) === String(request.id)
+      );
+      return { ...request, review: review || null };
+    });
+}
+
+export async function getWorkerReviews(workerId) {
+  if (!workerId) return [];
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("worker_reviews")
+      .select("id, worker_id, rating, comment, created_at")
+      .eq("worker_id", workerId)
+      .order("created_at", { ascending: false });
+    if (error) {
+      throw new Error(`Unable to load worker reviews: ${error.message}`, {
+        cause: error,
+      });
+    }
+    return (data || []).map(reviewFromSupabaseRow);
+  }
+  return getWorkerProfile(workerId)?.reviews || [];
+}
+
+export async function getWorkerServiceRequests(workerId) {
+  const user = getCurrentUser();
+  const id = workerId || user?.id;
+
+  if (!id) return [];
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("service_requests")
+      .select("*")
+      .eq("worker_id", id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      throw new Error(`Unable to load worker bookings: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return (data || []).map(serviceRequestFromRow);
+  }
+
+  const workerName = getWorkerProfile(id)?.name || user?.name || "";
+
+  return getServiceRequests().filter((request) => {
+    const requestWorkerId =
+      request.workerId || request.workerUserId || "";
+
+    if (requestWorkerId) {
+      return String(requestWorkerId) === String(id);
+    }
+
+    return (
+      String(request.workerName || "").trim().toLowerCase() ===
+      String(workerName).trim().toLowerCase()
+    );
+  });
+}
+
+export async function updateRequestStatus(requestId, status) {
+  const allowedStatuses = [
+    "Pending",
+    "Accepted",
+    "In Progress",
+    "Completed",
+    "Rejected",
+    "Cancelled",
+  ];
+
+  if (!allowedStatuses.includes(status)) {
+    throw new Error("Invalid request status.");
+  }
+
+  if (isSupabaseConfigured) {
+    const user = getCurrentUser();
+
+    if (!user) {
+      throw new Error("Please log in before updating a booking.");
+    }
+
+    const { data, error } = await getSupabase()
+      .from("service_requests")
+      .update({ status })
+      .eq("id", requestId)
+      .select("*")
+      .single();
+
+    if (error) {
+      throw new Error(`Unable to update booking status: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return serviceRequestFromRow(data);
+  }
+
+  const requests = getServiceRequests();
+
+  const index = requests.findIndex(
+    (request) => String(request.id) === String(requestId)
+  );
+
+  if (index < 0) {
+    throw new Error("Service request not found.");
+  }
+
+  const updated = {
+    ...requests[index],
+    status,
+    updatedAt: new Date().toISOString(),
+  };
+
+  requests[index] = updated;
+  writeStorage(REQUESTS_KEY, requests);
+
+  return updated;
+}
+
+export async function markRequestPaymentReceived(requestId) {
+  const user = getCurrentUser();
+
+  if (!user?.id || user.role !== "worker") {
+    throw new Error("Only the assigned worker can confirm payment.");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase().rpc(
+      "mark_service_request_paid",
+      { request_id: requestId }
+    );
+
+    if (error) {
+      throw new Error(`Unable to confirm payment: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    const updatedRequest = Array.isArray(data) ? data[0] : data;
+    if (!updatedRequest) {
+      throw new Error("Payment confirmation returned no updated request.");
+    }
+    return serviceRequestFromRow(updatedRequest);
+  }
+
+  const requests = getServiceRequests();
+  const index = requests.findIndex(
+    (request) =>
+      String(request.id) === String(requestId) &&
+      String(request.workerId || request.workerUserId) === String(user.id)
+  );
+
+  if (index < 0) {
+    throw new Error("Service request not found.");
+  }
+
+  if (requests[index].status !== "Completed") {
+    throw new Error("Payment can only be confirmed for completed jobs.");
+  }
+
+  if (requests[index].paymentStatus !== "Pending") {
+    throw new Error("Payment has already been recorded.");
+  }
+
+  const updated = {
+    ...requests[index],
+    paymentStatus: "Paid",
+    updatedAt: new Date().toISOString(),
+  };
+
+  requests[index] = updated;
+  writeStorage(REQUESTS_KEY, requests);
+  return updated;
+}
+
+export async function submitWorkerReview(requestId, rating, comment = "") {
+  const user = getCurrentUser();
+  const normalizedRating = Number(rating);
+  const normalizedComment = String(comment).trim();
+
+  if (!user?.id || user.role !== "customer") {
+    throw new Error("Sign in with a customer account to submit a review.");
+  }
+  if (
+    !Number.isInteger(normalizedRating) ||
+    normalizedRating < 1 ||
+    normalizedRating > 5
+  ) {
+    throw new Error("Choose a rating from 1 to 5 stars.");
+  }
+  if (normalizedComment.length > 1000) {
+    throw new Error("Review comments must be 1,000 characters or fewer.");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("service_requests")
+      .select("id, worker_id, status")
+      .eq("id", requestId)
+      .eq("customer_id", user.id)
+      .maybeSingle();
+    if (error) {
+      throw new Error(`Unable to verify the completed booking: ${error.message}`, {
+        cause: error,
+      });
+    }
+    if (!data || data.status !== "Completed" || !data.worker_id) {
+      throw new Error("Reviews can only be submitted for completed bookings with an assigned worker.");
+    }
+
+    const { data: review, error: insertError } = await getSupabase()
+      .from("worker_reviews")
+      .insert({
+        service_request_id: data.id,
+        worker_id: data.worker_id,
+        customer_id: user.id,
+        rating: normalizedRating,
+        comment: normalizedComment || null,
+      })
+      .select("id, service_request_id, worker_id, rating, comment, created_at")
+      .single();
+
+    if (insertError) {
+      const duplicate = insertError.code === "23505";
+      throw new Error(
+        duplicate
+          ? "You have already reviewed this booking."
+          : `Unable to submit your review: ${insertError.message}`,
+        { cause: insertError }
+      );
+    }
+    return reviewFromSupabaseRow(review);
+  }
+
+  const requests = getServiceRequests();
+  const request = requests.find(
+    (item) =>
+      String(item.id) === String(requestId) &&
+      String(item.userId) === String(user.id)
+  );
+  if (!request || request.status !== "Completed") {
+    throw new Error("Reviews can only be submitted for completed bookings.");
+  }
+  const profiles = getWorkerProfiles();
+  const workerIndex = profiles.findIndex(
+    (profile) =>
+      String(profile.userId || profile.id) === String(request.workerId)
+  );
+  if (workerIndex < 0) throw new Error("The assigned worker profile was not found.");
+  const reviews = Array.isArray(profiles[workerIndex].reviews)
+    ? profiles[workerIndex].reviews
+    : [];
+  if (reviews.some((review) => String(review.serviceRequestId) === String(requestId))) {
+    throw new Error("You have already reviewed this booking.");
+  }
+  const review = {
+    id: createId(),
+    serviceRequestId: requestId,
+    workerId: request.workerId,
+    customerId: user.id,
+    customerName: user.name || "Customer",
+    rating: normalizedRating,
+    comment: normalizedComment,
+    createdAt: new Date().toISOString(),
+  };
+  profiles[workerIndex] = { ...profiles[workerIndex], reviews: [...reviews, review] };
+  writeStorage(WORKER_PROFILES_KEY, profiles);
+  return review;
+}
+
+export async function getAdminCustomers() {
+  assertAdmin();
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("profiles")
+      .select("id, full_name, email, phone, created_at")
+      .eq("role", "customer")
+      .order("created_at", { ascending: false });
+    if (error) {
+      throw new Error(`Unable to load customers: ${error.message}`, {
+        cause: error,
+      });
+    }
+    return (data || []).map((row) => ({
+      id: row.id,
+      name: row.full_name || "Customer",
+      email: row.email || "",
+      phone: row.phone || "",
+      createdAt: row.created_at || "",
+    }));
+  }
+
+  return getUsers()
+    .filter((record) => normalizeRole(record.role || record.accountType) === "customer")
+    .map((record) => ({
+      id: record.id,
+      name: record.name || record.fullName || "Customer",
+      email: record.email || "",
+      phone: record.phone || "",
+      createdAt: record.createdAt || "",
+    }));
+}
+
+export async function getAdminServiceRequests() {
+  assertAdmin();
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("service_requests")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error) {
+      throw new Error(`Unable to load bookings: ${error.message}`, {
+        cause: error,
+      });
+    }
+    return (data || []).map(serviceRequestFromRow);
+  }
+  return [...getServiceRequests()].sort(
+    (left, right) =>
+      new Date(right.createdAt || 0).getTime() -
+      new Date(left.createdAt || 0).getTime()
+  );
+}
+
+export async function markAdminPaymentReceived(requestId) {
+  assertAdmin();
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase().rpc(
+      "admin_mark_service_request_paid",
+      { request_id: requestId }
+    );
+    if (error) {
+      throw new Error(`Unable to record payment: ${error.message}`, {
+        cause: error,
+      });
+    }
+    if (!data) throw new Error("Payment update returned no booking.");
+    return serviceRequestFromRow(data);
+  }
+  const requests = getServiceRequests();
+  const index = requests.findIndex(
+    (request) => String(request.id) === String(requestId)
+  );
+  if (index < 0) throw new Error("Booking not found.");
+  if (
+    requests[index].status !== "Completed" ||
+    requests[index].paymentStatus !== "Pending"
+  ) {
+    throw new Error("Only completed bookings with pending payment can be marked paid.");
+  }
+  const updated = {
+    ...requests[index],
+    paymentStatus: "Paid",
+    updatedAt: new Date().toISOString(),
+  };
+  requests[index] = updated;
+  writeStorage(REQUESTS_KEY, requests);
+  return updated;
+}
+
+export async function cancelServiceRequest(requestId) {
+  const user = getCurrentUser();
+
+  if (!user) {
+    throw new Error("Please log in first.");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data: request, error: fetchError } = await getSupabase()
+      .from("service_requests")
+      .select("id, status")
+      .eq("id", requestId)
+      .eq("customer_id", user.id)
+      .maybeSingle();
+
+    if (fetchError) {
+      throw new Error(`Unable to check the request: ${fetchError.message}`, {
+        cause: fetchError,
+      });
+    }
+
+    if (!request) {
+      throw new Error("Request not found.");
+    }
+
+    if (["Completed", "Cancelled", "Rejected"].includes(request.status)) {
+      throw new Error("This request can no longer be cancelled.");
+    }
+
+    const { data, error } = await getSupabase()
+      .from("service_requests")
+      .update({ status: "Cancelled" })
+      .eq("id", requestId)
+      .eq("customer_id", user.id)
+      .select("*")
+      .single();
+
+    if (error) {
+      throw new Error(`Unable to cancel the request: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return serviceRequestFromRow(data);
+  }
+
+  const requests = getServiceRequests();
+
+  const index = requests.findIndex(
+    (request) =>
+      String(request.id) === String(requestId) &&
+      String(request.userId) === String(user.id)
+  );
+
+  if (index < 0) {
+    throw new Error("Request not found.");
+  }
+
+  if (
+    ["Completed", "Cancelled", "Rejected"].includes(
+      requests[index].status
+    )
+  ) {
+    throw new Error("This request can no longer be cancelled.");
+  }
+
+  const updated = {
+    ...requests[index],
+    status: "Cancelled",
+    updatedAt: new Date().toISOString(),
+  };
+
+  requests[index] = updated;
+  writeStorage(REQUESTS_KEY, requests);
+
+  return updated;
+}
