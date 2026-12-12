@@ -1,0 +1,65 @@
+PPTX 10 slides
+1: SEEKYOURNEED | A Digital Platform for
+Local Skilled Services | Project Synopsis Presentation | React  •  Supabase  •  PostgreSQL  •  Role-based Access | Architecture • Backend Logic • Database • Value Proposition | Project Batch Presentation
+2: Introduction | 01 | SeekYourNeed  |  Project Synopsis Presentation | 2 | Connecting verified local workers with customers who need reliable services. | The Market Need | • Informal discovery
+• Limited trust signals
+• Difficulty comparing availability
+• Fragmented booking and tracking | The Platform | Three integrated portals:
+Customer • Worker • Admin | The Outcome | Structured bookings, worker verification, schedule visibility, reviews and transparent offline payments. | Value proposition | Local convenience  +  Verified discovery  +  Secure workflows  +  Digital booking history
+3: Literature Survey | 02 | SeekYourNeed  |  Project Synopsis Presentation | 3 | Digital service marketplaces | Platforms reduce transaction costs by centralising discovery, communication and booking records. Trust is created through profiles, ratings and verification. | Local service platforms | Location-based search and category filters improve relevance. Availability, pricing and work history help customers make informed choices. | Database-backed web systems | Supabase combines PostgreSQL, authentication, storage and row-level security. This reduces custom backend complexity while maintaining secure data access. | Key lesson applied in this project | A successful local-services solution needs more than a worker directory: it requires identity, verification, booking state, privacy controls and feedback loops.
+4: Problem Statement | 03 | SeekYourNeed  |  Project Synopsis Presentation | 4 | Discovery | Customers spend time finding reliable nearby workers and comparing services. | Trust | Informal channels provide weak verification, review and service history. | Booking | Phone-based requests are difficult to schedule, track and cancel. | Operations | Workers lack a clear request dashboard; admins lack controlled verification tools. | Problem to solve | How can a web platform organise trustworthy local services from search to completed booking?
+5: Objectives and Scope | 04 | SeekYourNeed  |  Project Synopsis Presentation | 5 | Primary objectives | 1. Enable customer, worker and admin accounts
+
+2. Show approved workers with service filters
+
+3. Support complete booking and status flow
+
+4. Secure profile and request data with RLS
+
+5. Collect ratings only after completed service | Current implementation | • Supabase Authentication
+• Worker profiles and availability
+• Customer My Requests dashboard
+• Worker job management
+• Admin verification and records
+• Photo storage and worker reviews | Planned validation | • Functional and role-based testing
+• Mobile responsiveness testing
+• Supabase policy verification
+• Request lifecycle testing
+• Performance and security review
+6: Methodology | 05 | SeekYourNeed  |  Project Synopsis Presentation | 6 | Iterative web-development methodology | 01 | Requirements | Customer, worker and admin journeys | 02 | UI &amp; Components | Responsive React screens | 03 | Backend Integration | Supabase Auth and PostgreSQL | 04 | Security | RLS policies and role checks | 05 | Iteration | Build, test and refine features | Why this method? | It supports rapid UI changes, continuous database integration and role-specific validation while keeping the project modular.
+7: System Architecture | 06 | SeekYourNeed  |  Project Synopsis Presentation | 7 | Customer Portal | Worker Portal | Admin Portal | React + React Router + Vite | Supabase Backend | Auth  |  PostgreSQL  |  Row-Level Security  |  Storage | Browser fallback storage for local development • No service-role key in frontend
+8: Database and Backend Logic | 07 | SeekYourNeed  |  Project Synopsis Presentation | 8 | profiles | • identity, role
+• contact and location
+• skills, pricing, availability
+• verification status | service_requests | • customer and worker links
+• date, time, address
+• status and payment status
+• estimated cost | worker_reviews | • one review per booking
+• 1–5 rating
+• comment up to 1000 chars
+• completed booking validation | profiles  1 ─── many  service_requests  ─── 1  worker_reviews | Security rules | Own-profile access; customer request ownership; assigned-worker booking access; admin verification. | Protected operations | Review only for completed own bookings; admin payment function; public approved-worker view. | Storage | Public worker photo bucket; file paths organised by authenticated worker ID. | Booking lifecycle | Pending  →  Accepted  →  In Progress  →  Completed
+9: Key Workflows and Conclusions | 08 | SeekYourNeed  |  Project Synopsis Presentation | 9 | Customer workflow | 1. Register and sign in
+2. Search or browse approved workers
+3. Submit a dated service request
+4. Track status in My Requests
+5. Cancel where allowed
+6. Review a completed booking | Worker &amp; admin workflow | Worker: maintain profile, availability and jobs
+
+Admin: review users and bookings, verify workers and record offline payment status | Conclusion | SeekYourNeed demonstrates how a React interface and Supabase backend can create a structured local-services marketplace with role separation, booking tracking, verification and secure database policies. | Expected value | Convenience  •  Trust  •  Transparency  •  Scalability  •  Operational control
+10: Future Scope and References | 09 | SeekYourNeed  |  Project Synopsis Presentation | 10 | Future enhancements | • Push, email and SMS notifications
+• Worker–customer chat
+• Online payment gateway integration
+• In-app invoice and earnings reports
+• Geolocation-based recommendations
+• Monitoring, analytics and automated testing
+• Mobile application using the same API | References | 1. React Documentation — https://react.dev
+
+2. Vite Documentation — https://vite.dev
+
+3. Supabase Documentation — https://supabase.com/docs
+
+4. PostgreSQL Documentation — https://www.postgresql.org/docs
+
+5. Supabase Auth — https://supabase.com/docs/guides/auth
+
+6. Supabase Row Level Security — https://supabase.com/docs/guides/database/postgres/row-level-security | Questions &amp; Discussion
