@@ -716,7 +716,7 @@ export default function Register() {
 
         <p className="register-subtitle">
           {awaitingOtp
-            ? `Enter the 6-digit code sent to ${pendingEmail}.`
+            ? `Enter the 8-digit code sent to ${pendingEmail}.`
             : "Enter your details below to join SeekYourNeed."}
         </p>
 
@@ -961,11 +961,11 @@ export default function Register() {
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
+                  pattern="[0-9]{8}"
+                  maxLength={8}
                   value={otp}
                   onChange={(event) => setOtp(event.target.value)}
-                  placeholder="Enter 6-digit code"
+                  placeholder="Enter 8-digit code"
                   required
                 />
               </div>

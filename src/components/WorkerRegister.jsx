@@ -212,7 +212,7 @@ export default function WorkerRegister() {
 
           <p className="mt-2 text-sm leading-6 text-slate-500">
             {awaitingOtp
-              ? `Enter the 6-digit code sent to ${pendingEmail}.`
+              ? `Enter the 8-digit code sent to ${pendingEmail}.`
               : "Enter accurate details so the admin can review your application."}
           </p>
 
@@ -513,12 +513,12 @@ export default function WorkerRegister() {
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
+                  pattern="[0-9]{8}"
+                  maxLength={8}
                   value={otp}
                   onChange={(event) => setOtp(event.target.value)}
                   required
-                  placeholder="Enter 6-digit code"
+                  placeholder="Enter 8-digit code"
                   className={inputClass}
                 />
               </div>
