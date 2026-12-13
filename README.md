@@ -1,4 +1,4 @@
-# SeekYourNeed
+# SeekYourNeed gihi
 
 SeekYourNeed is a React application built with Vite. Supabase client setup is in
 `src/lib/supabase.js`.
