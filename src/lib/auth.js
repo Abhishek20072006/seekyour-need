@@ -282,64 +282,63 @@ export async function createAccount(form = {}) {
       throw new Error("Supabase did not return a new user account.");
     }
 
-    if (!data.session) {
-      throw new Error(
-        "Email confirmation is enabled in Supabase. Disable it under Authentication > Sign In / Providers > Email."
-      );
+    if (data?.user) {
+      if (data.session) {
+        const currentUser = {
+          id: data.user.id,
+          name,
+          fullName: name,
+          email: data.user.email,
+          role,
+          phone,
+        };
+
+        writeStorage(CURRENT_USER_KEY, currentUser);
+
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("seekyourneed-auth-change"));
+        }
+      }
+
+      const workerProfilePayload = {
+        ...form,
+        id: data.user.id,
+        userId: data.user.id,
+        name,
+        email,
+        phone,
+        profession: form.profession || form.category || "Other",
+        category: form.category || form.profession || "Other",
+        location: form.location || "",
+        experience: form.experience || 0,
+        description: form.description || "",
+        skills: form.skills || [],
+        available: form.available ?? form.availableToday ?? true,
+        verificationStatus: role === "worker" ? "pending" : "approved",
+        verified: role !== "worker",
+      };
+
+      if (role === "worker") {
+        const profiles = getWorkerProfiles();
+        writeStorage(WORKER_PROFILES_KEY, [
+          ...profiles,
+          normalizeProfile(workerProfilePayload),
+        ]);
+        emitWorkerUpdate();
+      }
+
+      return {
+        id: data.user.id,
+        name,
+        fullName: name,
+        email,
+        phone,
+        role,
+        verificationStatus:
+          role === "worker" ? "pending" : "approved",
+        requiresEmailConfirmation: !data.session,
+      };
     }
-
-    const currentUser = {
-      id: data.user.id,
-      name,
-      fullName: name,
-      email: data.user.email,
-      role,
-      phone,
-    };
-
-    writeStorage(CURRENT_USER_KEY, currentUser);
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("seekyourneed-auth-change"));
-    }
-
-    const workerProfilePayload = {
-      ...form,
-      id: data.user.id,
-      userId: data.user.id,
-      name,
-      email,
-      phone,
-      profession: form.profession || form.category || "Other",
-      category: form.category || form.profession || "Other",
-      location: form.location || "",
-      experience: form.experience || 0,
-      description: form.description || "",
-      skills: form.skills || [],
-      available: form.available ?? form.availableToday ?? true,
-      verificationStatus: role === "worker" ? "pending" : "approved",
-      verified: role !== "worker",
-    };
-
-    if (role === "worker") {
-      const profiles = getWorkerProfiles();
-      writeStorage(WORKER_PROFILES_KEY, [
-        ...profiles,
-        normalizeProfile(workerProfilePayload),
-      ]);
-      emitWorkerUpdate();
-    }
-
-    return {
-      id: data.user.id,
-      name,
-      fullName: name,
-      email,
-      phone,
-      role,
-      verificationStatus:
-        role === "worker" ? "pending" : "approved",
-    };
   }
 
   const users = getUsers();
@@ -407,6 +406,73 @@ export async function createAccount(form = {}) {
     role,
     verificationStatus: newUser.verificationStatus,
   };
+}
+
+export async function verifySignupOtp(email, token) {
+  if (!isSupabaseConfigured) {
+    throw new Error("Email verification requires a configured Supabase project.");
+  }
+
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const normalizedToken = String(token || "").trim();
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new Error("Please enter a valid email address.");
+  }
+  if (!/^\d{6}$/.test(normalizedToken)) {
+    throw new Error("Enter the 6-digit code from your email.");
+  }
+
+  const { data, error } = await getSupabase().auth.verifyOtp({
+    email: normalizedEmail,
+    token: normalizedToken,
+    type: "signup",
+  });
+
+  if (error) {
+    throw error;
+  }
+  if (!data?.user) {
+    throw new Error("Email verification did not return a user account.");
+  }
+
+  const metadata = data.user.user_metadata || {};
+  const name = String(metadata.full_name || metadata.name || "").trim();
+  const currentUser = {
+    id: data.user.id,
+    name,
+    fullName: name,
+    email: data.user.email || normalizedEmail,
+    role: normalizeRole(metadata.role),
+    phone: String(metadata.phone || "").trim(),
+  };
+
+  writeStorage(CURRENT_USER_KEY, currentUser);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("seekyourneed-auth-change"));
+  }
+
+  return currentUser;
+}
+
+export async function resendSignupOtp(email) {
+  if (!isSupabaseConfigured) {
+    throw new Error("Email verification requires a configured Supabase project.");
+  }
+
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new Error("Please enter a valid email address.");
+  }
+
+  const { error } = await getSupabase().auth.resend({
+    type: "signup",
+    email: normalizedEmail,
+  });
+
+  if (error) {
+    throw error;
+  }
 }
 
 export const registerUser = createAccount;

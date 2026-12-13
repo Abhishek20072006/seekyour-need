@@ -12,7 +12,12 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-import { createAccount, loginUser } from "../lib/auth";
+import {
+  createAccount,
+  loginUser,
+  resendSignupOtp,
+  verifySignupOtp,
+} from "../lib/auth";
 
 const initialForm = {
   name: "",
@@ -35,6 +40,12 @@ export default function WorkerRegister() {
   const [form, setForm] = useState(initialForm);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [awaitingOtp, setAwaitingOtp] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [notice, setNotice] = useState("");
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -86,7 +97,7 @@ export default function WorkerRegister() {
     setLoading(true);
 
     try {
-      await createAccount({
+      const result = await createAccount({
         name: form.name.trim(),
         email: form.email.trim().toLowerCase(),
         phone: form.phone.trim(),
@@ -100,6 +111,14 @@ export default function WorkerRegister() {
         available: true,
       });
 
+      if (result.requiresEmailConfirmation) {
+        setPendingEmail(form.email.trim().toLowerCase());
+        setOtp("");
+        setNotice("");
+        setAwaitingOtp(true);
+        return;
+      }
+
       // Sign in after successful registration so the worker
       // can see their own verification status.
       await loginUser(form.email, form.password);
@@ -111,6 +130,37 @@ export default function WorkerRegister() {
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setOtpLoading(true);
+
+    try {
+      await verifySignupOtp(pendingEmail, otp);
+      navigate("/worker-tracking", { replace: true });
+    } catch (err) {
+      setError(err?.message || "Unable to verify your email.");
+    } finally {
+      setOtpLoading(false);
+    }
+  }
+
+  async function handleResendOtp() {
+    setError("");
+    setNotice("");
+    setResendLoading(true);
+
+    try {
+      await resendSignupOtp(pendingEmail);
+      setNotice("A new verification code has been sent to your email.");
+    } catch (err) {
+      setError(err?.message || "Unable to resend the verification code.");
+    } finally {
+      setResendLoading(false);
     }
   }
 
@@ -157,11 +207,13 @@ export default function WorkerRegister() {
 
         <section className="p-6 sm:p-10">
           <h2 className="text-2xl font-extrabold text-slate-900">
-            Worker Registration
+            {awaitingOtp ? "Verify your email" : "Worker Registration"}
           </h2>
 
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            Enter accurate details so the admin can review your application.
+            {awaitingOtp
+              ? `Enter the 6-digit code sent to ${pendingEmail}.`
+              : "Enter accurate details so the admin can review your application."}
           </p>
 
           {error && (
@@ -172,7 +224,16 @@ export default function WorkerRegister() {
               {error}
             </div>
           )}
-          <form onSubmit={handleSubmit} className="mt-7 space-y-5">
+          {notice && (
+            <div
+              role="status"
+              className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+            >
+              {notice}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} hidden={awaitingOtp} className="mt-7 space-y-5">
             <div>
               <label
                 htmlFor="worker-name"
@@ -438,6 +499,46 @@ export default function WorkerRegister() {
             </p>
           </form>
 
+          {awaitingOtp && (
+            <form onSubmit={handleVerifyOtp} className="mt-7 space-y-5">
+              <div>
+                <label
+                  htmlFor="worker-signup-otp"
+                  className="mb-2 block text-sm font-semibold text-slate-700"
+                >
+                  Email verification code
+                </label>
+                <input
+                  id="worker-signup-otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(event) => setOtp(event.target.value)}
+                  required
+                  placeholder="Enter 6-digit code"
+                  className={inputClass}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={otpLoading}
+                className="w-full rounded-xl bg-indigo-600 px-5 py-3.5 font-bold text-white transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
+              >
+                {otpLoading ? "Verifying..." : "Verify email"}
+              </button>
+              <button
+                type="button"
+                onClick={handleResendOtp}
+                disabled={resendLoading}
+                className="w-full text-sm font-semibold text-indigo-600 hover:text-indigo-700 disabled:opacity-60"
+              >
+                {resendLoading ? "Sending code..." : "Resend code"}
+              </button>
+            </form>
+          )}
         </section>
       </div>
     </main>
