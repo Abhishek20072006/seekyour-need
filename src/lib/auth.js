@@ -142,6 +142,17 @@ function reviewFromSupabaseRow(row) {
   };
 }
 
+function isMissingReviewCustomerNameColumn(error) {
+  const message = String(error?.message || "").toLowerCase();
+  return (
+    message.includes("customer_name") &&
+    (error?.code === "42703" ||
+      error?.code === "PGRST204" ||
+      message.includes("schema cache") ||
+      message.includes("does not exist"))
+  );
+}
+
 function assertAdmin() {
   if (getCurrentUser()?.role !== "admin") {
     throw new Error("Only an administrator can access this information.");
@@ -579,11 +590,24 @@ export async function fetchPublicWorkerProfiles() {
 
   if (workerIds.length === 0) return workers;
 
-  const { data: reviewRows, error: reviewsError } = await getSupabase()
+  let reviewResult = await getSupabase()
     .from("worker_reviews")
     .select("id, worker_id, customer_name, rating, comment, created_at")
     .in("worker_id", workerIds)
     .order("created_at", { ascending: false });
+
+  if (isMissingReviewCustomerNameColumn(reviewResult.error)) {
+    console.warn(
+      "Worker review names are unavailable until the customer-name migration is applied."
+    );
+    reviewResult = await getSupabase()
+      .from("worker_reviews")
+      .select("id, worker_id, rating, comment, created_at")
+      .in("worker_id", workerIds)
+      .order("created_at", { ascending: false });
+  }
+
+  const { data: reviewRows, error: reviewsError } = reviewResult;
 
   if (reviewsError) {
     throw new Error(`Unable to load worker reviews: ${reviewsError.message}`, {
@@ -1135,11 +1159,25 @@ export async function getMyServiceRequests() {
 export async function getWorkerReviews(workerId) {
   if (!workerId) return [];
   if (isSupabaseConfigured) {
-    const { data, error } = await getSupabase()
+    let result = await getSupabase()
       .from("worker_reviews")
       .select("id, worker_id, customer_name, rating, comment, created_at")
       .eq("worker_id", workerId)
       .order("created_at", { ascending: false });
+
+    if (isMissingReviewCustomerNameColumn(result.error)) {
+      console.warn(
+        "Worker review names are unavailable until the customer-name migration is applied."
+      );
+      result = await getSupabase()
+        .from("worker_reviews")
+        .select("id, worker_id, rating, comment, created_at")
+        .eq("worker_id", workerId)
+        .order("created_at", { ascending: false });
+    }
+
+    const { data, error } = result;
+
     if (error) {
       throw new Error(`Unable to load worker reviews: ${error.message}`, {
         cause: error,
@@ -1348,7 +1386,7 @@ export async function submitWorkerReview(requestId, rating, comment = "") {
         rating: normalizedRating,
         comment: normalizedComment || null,
       })
-      .select("id, service_request_id, worker_id, customer_id, customer_name, rating, comment, created_at")
+      .select("id, service_request_id, worker_id, customer_id, rating, comment, created_at")
       .single();
 
     if (insertError) {
@@ -1360,7 +1398,10 @@ export async function submitWorkerReview(requestId, rating, comment = "") {
         { cause: insertError }
       );
     }
-    return reviewFromSupabaseRow(review);
+    return {
+      ...reviewFromSupabaseRow(review),
+      customerName: user.name || user.fullName || "Customer",
+    };
   }
 
   const requests = getServiceRequests();
