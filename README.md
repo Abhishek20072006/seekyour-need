@@ -1,9 +1,9 @@
-# SeekYourNeed
+# SeekYourNeed hi hloo
 
 SeekYourNeed is a React application built with Vite. Supabase client setup is in
 `src/lib/supabase.js`.
 
-## Connect a Supabase project
+## Connect a Supabase project #hlo welcome
 
 1. Create a project at [Supabase](https://supabase.com/).
 2. In the Supabase dashboard, open **Project Settings → API** and copy the
