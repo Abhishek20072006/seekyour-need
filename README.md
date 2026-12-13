@@ -56,8 +56,10 @@ admin read policies, and the admin payment-recording function.
 Then apply `supabase/migrations/202612130002_worker_review_customer_names.sql`.
 It backfills reviewer names from customer profiles and uses profile names for
 new reviews; these names are displayed publicly with the reviews.
+Apply `supabase/migrations/202612130003_grant_worker_review_names.sql` afterward
+to grant the public worker listing access to the reviewer-name column.
 
-After both migrations:
+After all three worker-review migrations:
 
 1. Sign in to the website with a worker account and save the worker profile.
    Photos upload to Supabase Storage; schedule and locations are stored on the

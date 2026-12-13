@@ -1386,7 +1386,7 @@ export async function submitWorkerReview(requestId, rating, comment = "") {
         rating: normalizedRating,
         comment: normalizedComment || null,
       })
-      .select("id, service_request_id, worker_id, customer_id, rating, comment, created_at")
+      .select("id, service_request_id, worker_id, rating, comment, created_at")
       .single();
 
     if (insertError) {
@@ -1400,6 +1400,7 @@ export async function submitWorkerReview(requestId, rating, comment = "") {
     }
     return {
       ...reviewFromSupabaseRow(review),
+      customerId: user.id,
       customerName: user.name || user.fullName || "Customer",
     };
   }
