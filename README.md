@@ -1,4 +1,4 @@
-# SeekYourNeed hi hloo
+# SeekYourNeed 
 
 SeekYourNeed is a React application built with Vite. Supabase client setup is in
 `src/lib/supabase.js`.
