@@ -39,6 +39,11 @@ verification and customer/worker booking views use the configured Supabase
 policies. Browser storage remains as a local development fallback and for
 some non-critical UI preferences.
 
+Service requests collect the customer's contact phone and full service address.
+Apply `supabase/migrations/202612130001_service_request_customer_phone.sql` in
+the Supabase SQL Editor to add the request phone column before using the updated
+booking forms.
+
 ## New worker reviews, photos, and admin operations
 
 Run the migration in `supabase/migrations/202610160001_worker_reviews_admin_operations.sql`

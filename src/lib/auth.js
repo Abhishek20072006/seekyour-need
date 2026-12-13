@@ -170,6 +170,7 @@ function serviceRequestFromRow(row) {
     userId: row.customer_id,
     customerName: row.customer_name,
     customerEmail: row.customer_email,
+    customerPhone: row.customer_phone || "",
     workerId: row.worker_id || "",
     workerUserId: row.worker_id || "",
     workerName: row.worker_name || "",
@@ -193,6 +194,7 @@ function serviceRequestToRow(request) {
     customer_id: request.userId,
     customer_name: request.customerName,
     customer_email: request.customerEmail,
+    customer_phone: request.customerPhone || "",
     worker_id: request.workerId || null,
     worker_name: request.workerName || "",
     worker_phone: request.workerPhone || "",
@@ -954,6 +956,15 @@ export async function createServiceRequest(requestData = {}) {
   const paymentMethod = String(
     requestData.paymentMethod || requestData.paymentType || ""
   ).trim();
+  const customerPhone = String(
+    requestData.customerPhone || requestData.phone || ""
+  ).trim();
+  const serviceAddress = String(
+    requestData.serviceAddress ||
+      requestData.location ||
+      requestData.address ||
+      ""
+  ).trim();
 
   const validPaymentMethods = ["Cash", "UPI"];
 
@@ -978,6 +989,17 @@ export async function createServiceRequest(requestData = {}) {
     throw new Error("Payment method must be Cash, UPI, or Card.");
   }
 
+  if (
+    !/^[0-9+\-\s()]{7,20}$/.test(customerPhone) ||
+    !/\d/.test(customerPhone)
+  ) {
+    throw new Error("Please provide a valid customer phone number.");
+  }
+
+  if (serviceAddress.length < 5) {
+    throw new Error("Please provide the full service address.");
+  }
+
   const estimatedPrice = Number(
     requestData.estimatedPrice ?? requestData.price ?? 0
   );
@@ -991,6 +1013,7 @@ export async function createServiceRequest(requestData = {}) {
     userId: user.id,
     customerName: user.name || user.fullName || "",
     customerEmail: user.email || "",
+    customerPhone,
 
     serviceName: requestData.serviceName || requestData.service || "",
 
@@ -999,17 +1022,8 @@ export async function createServiceRequest(requestData = {}) {
     workerName: requestData.workerName || "",
     workerPhone: requestData.workerPhone || "",
 
-    location:
-      requestData.location ||
-      requestData.serviceAddress ||
-      requestData.address ||
-      "",
-
-    serviceAddress:
-      requestData.serviceAddress ||
-      requestData.location ||
-      requestData.address ||
-      "",
+    location: serviceAddress,
+    serviceAddress,
 
     // Booking date aliases
     bookingDate,

@@ -100,6 +100,8 @@ export default function FindWorkers() {
 
   const [requestDetails, setRequestDetails] = useState("");
 
+  const [customerPhone, setCustomerPhone] = useState("");
+
   const [requestLocation, setRequestLocation] = useState("");
   const [bookingDate, setBookingDate] = useState("");
   const [bookingTime, setBookingTime] = useState("");
@@ -309,7 +311,8 @@ export default function FindWorkers() {
 
     setRequestDetails("");
 
-    setRequestLocation(worker.location || "");
+    setCustomerPhone(getCurrentUser()?.phone || "");
+    setRequestLocation("");
     setBookingDate("");
     setBookingTime("");
     setPaymentMethod("Cash");
@@ -342,6 +345,13 @@ export default function FindWorkers() {
       setError("Please select your preferred booking date and time.");
       return;
     }
+    if (
+      !/^[0-9+\-\s()]{7,20}$/.test(customerPhone.trim()) ||
+      !/\d/.test(customerPhone)
+    ) {
+      setError("Please enter a valid phone number.");
+      return;
+    }
 
     const today = new Date();
     const todayLocal = [
@@ -361,8 +371,8 @@ export default function FindWorkers() {
       setError(availabilityMessage);
       return;
     }
-    if (!requestLocation.trim()) {
-      setError("Please enter the service location.");
+    if (requestLocation.trim().length < 5) {
+      setError("Please enter your full service address.");
       return;
     }
     if (!requestDetails.trim()) {
@@ -393,6 +403,7 @@ export default function FindWorkers() {
         paymentMethod,
         estimatedPrice,
         paymentStatus: "Pending",
+        customerPhone: customerPhone.trim(),
         location: requestLocation.trim(),
         serviceAddress: requestLocation.trim(),
         details: requestDetails.trim(),
@@ -403,6 +414,7 @@ export default function FindWorkers() {
       );
       setSelectedWorker(null);
       setRequestDetails("");
+      setCustomerPhone("");
       setRequestLocation("");
       setBookingDate("");
       setBookingTime("");
@@ -1126,52 +1138,64 @@ export default function FindWorkers() {
 
                 <div>
 
-                  <label className="mb-2 block text-sm font-semibold">
-
-                    Service Location
-
+                  <label htmlFor="requestPhone" className="mb-2 block text-sm font-semibold text-slate-700">
+                    Phone Number <span className="text-red-500">*</span>
                   </label>
 
                   <input
-
-                    value={requestLocation}
-
-                    onChange={(event) => setRequestLocation(event.target.value)}
-
+                    id="requestPhone"
+                    type="tel"
+                    autoComplete="tel"
+                    maxLength={20}
+                    value={customerPhone}
+                    onChange={(event) => setCustomerPhone(event.target.value)}
                     className={inputClass}
-
-                    placeholder="Where do you need the service?"
-
                     required
-
+                    placeholder="Enter your contact number"
                   />
 
                 </div>
 
                 <div>
 
-                  <label className="mb-2 block text-sm font-semibold">
-
-                    Describe Your Requirement
-
+                  <label htmlFor="requestAddress" className="mb-2 block text-sm font-semibold text-slate-700">
+                    Full Service Address <span className="text-red-500">*</span>
                   </label>
 
                   <textarea
 
-                    value={requestDetails}
+                    id="requestAddress"
+                    value={requestLocation}
 
-                    onChange={(event) => setRequestDetails(event.target.value)}
+                    onChange={(event) => setRequestLocation(event.target.value)}
 
                     className={inputClass}
 
-                    rows={4}
+                    rows={3}
 
-                    placeholder="Explain the work, preferred date, and other details..."
+                    placeholder="House number, street, locality, city, and landmark"
 
                     required
+                    minLength={5}
 
                   />
 
+                </div>
+
+                <div>
+                  <label htmlFor="requestDetails" className="mb-2 block text-sm font-semibold text-slate-700">
+                    Describe Your Requirement <span className="text-red-500">*</span>
+                  </label>
+                  <textarea
+                    id="requestDetails"
+                    value={requestDetails}
+                    onChange={(event) => setRequestDetails(event.target.value)}
+                    className={inputClass}
+                    rows={4}
+                    placeholder="Explain the work, preferred date, and other details..."
+                    required
+                    minLength={5}
+                  />
                 </div>
 
                 <div className="flex flex-col-reverse gap-3 sm:flex-row">

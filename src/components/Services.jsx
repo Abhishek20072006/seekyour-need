@@ -275,6 +275,7 @@ function Services() {
   const [selectedService, setSelectedService] = useState(null);
 
   const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
 
   const [customerLocation, setCustomerLocation] = useState("");
   const [serviceCity, setServiceCity] = useState("");
@@ -494,6 +495,7 @@ function Services() {
     setSelectedService(service);
 
     setCustomerName("");
+    setCustomerPhone(currentUser.phone || "");
 
     setCustomerLocation("");
     setServiceCity("");
@@ -523,8 +525,22 @@ function Services() {
     }
     if (!selectedService) return;
 
-    if (!customerName.trim() || !serviceCity || !serviceLocality || !bookingDetails.trim()) {
-      setFormError("Please complete your name, city, locality, and service requirement.");
+    if (
+      !customerName.trim() ||
+      !customerPhone.trim() ||
+      !customerLocation.trim() ||
+      !serviceCity ||
+      !serviceLocality ||
+      !bookingDetails.trim()
+    ) {
+      setFormError("Please complete your name, phone, full service address, and service requirement.");
+      return;
+    }
+    if (
+      !/^[0-9+\-\s()]{7,20}$/.test(customerPhone.trim()) ||
+      !/\d/.test(customerPhone)
+    ) {
+      setFormError("Please enter a valid phone number.");
       return;
     }
     if (customerName.trim().length < 2 || bookingDetails.trim().length < 5) {
@@ -560,6 +576,7 @@ function Services() {
         workerName: selectedWorker.name || selectedWorker.fullName || "Selected worker",
         workerPhone: selectedWorker.phone || selectedWorker.phoneNumber || "",
         customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
         serviceCity,
         serviceLocality,
         location: fullServiceAddress,
@@ -574,6 +591,7 @@ function Services() {
 
       setSelectedService(null);
       setCustomerName("");
+      setCustomerPhone("");
       setCustomerLocation("");
       setServiceCity("");
       setServiceLocality("");
@@ -1167,6 +1185,23 @@ function Services() {
 
               </div>
 
+              <div>
+                <label htmlFor="customerPhone" className="mb-2 block text-sm font-semibold text-gray-700">
+                  Phone number <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="customerPhone"
+                  type="tel"
+                  autoComplete="tel"
+                  required
+                  maxLength={20}
+                  value={customerPhone}
+                  onChange={(event) => setCustomerPhone(event.target.value)}
+                  placeholder="Enter your contact number"
+                  className="w-full rounded-xl border border-gray-200 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
 
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1212,13 +1247,15 @@ function Services() {
 
               <div>
                 <label htmlFor="customerLocation" className="mb-2 block text-sm font-semibold text-gray-700">
-                  House number / street / landmark
+                  Service address (house number, street, landmark)
                 </label>
                 <input
                   id="customerLocation"
                   type="text"
+
                   required
                   minLength={2}
+                  autoComplete="street-address"
                   value={customerLocation}
                   onChange={(event) => setCustomerLocation(event.target.value)}
                   placeholder="Enter house number, street or landmark"

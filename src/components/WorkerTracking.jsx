@@ -1007,9 +1007,8 @@ async function confirmPaymentReceived(job) {
 
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-
           <Detail icon={MapPin} label="Location" value={job.location || "Not provided"} />
-
+          <Detail icon={Phone} label="Customer phone" value={job.customerPhone || "Not provided"} />
           <Detail icon={CalendarDays} label="Date" value={formatDate(date)} />
 
           <Detail icon={Clock} label="Time" value={time || "Not specified"} />

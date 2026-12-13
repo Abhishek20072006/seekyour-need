@@ -71,6 +71,8 @@ export default function AdminBookings() {
         booking.id,
         booking.customerName,
         booking.customerEmail,
+        booking.customerPhone,
+        booking.serviceAddress,
         booking.workerName,
         booking.serviceName,
         booking.paymentMethod,
@@ -204,6 +206,14 @@ export default function AdminBookings() {
                     <p className="text-xs font-semibold uppercase text-slate-400">Customer</p>
                     <p className="mt-1 font-semibold text-slate-800">{booking.customerName || "Unknown"}</p>
                     {booking.customerEmail && <p className="mt-0.5 break-all text-slate-500">{booking.customerEmail}</p>}
+                    {booking.customerPhone && (
+                      <p className="mt-0.5 text-slate-500">
+                        {booking.customerPhone}
+                      </p>
+                    )}
+                    {booking.serviceAddress && (
+                      <p className="mt-0.5 break-words text-slate-500">{booking.serviceAddress}</p>
+                    )}
                   </div>
                   <div>
                     <p className="text-xs font-semibold uppercase text-slate-400">Worker</p>
