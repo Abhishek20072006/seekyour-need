@@ -24,6 +24,14 @@ The Supabase client is created lazily by `getSupabase()` in
 `src/lib/supabase.js`. It throws a clear error if the required environment
 variables have not been set.
 
+## Signup email OTP confirmation
+
+For customer and worker email verification, enable email confirmations in
+Supabase Auth and update the **Confirm signup** email template to include
+`{{ .Token }}`. The signup forms verify the 6-digit code with Supabase Auth.
+Configure SMTP in Supabase for reliable production email delivery. The
+browser-storage development fallback does not send verification emails.
+
 ## Development
 
 ```sh

@@ -2,7 +2,11 @@ import { useState } from "react";
 
 import { Link, useNavigate } from "react-router-dom";
 
-import { createAccount } from "../lib/auth";
+import {
+  createAccount,
+  resendSignupOtp,
+  verifySignupOtp,
+} from "../lib/auth";
 
 export default function Register() {
 
@@ -26,6 +30,12 @@ export default function Register() {
   const [error, setError] = useState("");
 
   const [loading, setLoading] = useState(false);
+  const [awaitingOtp, setAwaitingOtp] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const [showPassword, setShowPassword] = useState(false);
 
@@ -93,7 +103,15 @@ export default function Register() {
 
       }
 
-      navigate(selectedRole === "worker" ? "/worker-tracking" : "/", { replace: true });
+      if (result.requiresEmailConfirmation) {
+        setPendingEmail(form.email.trim().toLowerCase());
+        setOtp("");
+        setNotice("");
+        setAwaitingOtp(true);
+        return;
+      }
+
+      navigate(result.role === "worker" ? "/worker-tracking" : "/", { replace: true });
 
     } catch (err) {
 
@@ -105,6 +123,39 @@ export default function Register() {
 
     }
 
+  }
+
+  async function handleVerifyOtp(event) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setOtpLoading(true);
+
+    try {
+      const user = await verifySignupOtp(pendingEmail, otp);
+      navigate(user.role === "worker" ? "/worker-tracking" : "/", {
+        replace: true,
+      });
+    } catch (err) {
+      setError(err.message || "Unable to verify your email.");
+    } finally {
+      setOtpLoading(false);
+    }
+  }
+
+  async function handleResendOtp() {
+    setError("");
+    setNotice("");
+    setResendLoading(true);
+
+    try {
+      await resendSignupOtp(pendingEmail);
+      setNotice("A new verification code has been sent to your email.");
+    } catch (err) {
+      setError(err.message || "Unable to resend the verification code.");
+    } finally {
+      setResendLoading(false);
+    }
   }
 
   return (
@@ -661,14 +712,16 @@ export default function Register() {
 
       <section className="register-card">
 
-        <h2>Create your account</h2>
+        <h2>{awaitingOtp ? "Verify your email" : "Create your account"}</h2>
 
         <p className="register-subtitle">
-          Enter your details below to join SeekYourNeed.
+          {awaitingOtp
+            ? `Enter the 6-digit code sent to ${pendingEmail}.`
+            : "Enter your details below to join SeekYourNeed."}
         </p>
 
         {/* Choose account type */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "24px" }}>
+        <div hidden={awaitingOtp} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "24px" }}>
           <button
             type="button"
             onClick={() => setSelectedRole("customer")}
@@ -703,7 +756,7 @@ export default function Register() {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} hidden={awaitingOtp}>
 
           <div className="register-field">
 
@@ -896,6 +949,44 @@ export default function Register() {
           </button>
 
         </form>
+
+        {awaitingOtp && (
+          <form onSubmit={handleVerifyOtp}>
+            <div className="register-field">
+              <label htmlFor="signup-otp">Email verification code</label>
+              <div className="register-input-wrap">
+                <span className="register-input-icon">✉</span>
+                <input
+                  id="signup-otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(event) => setOtp(event.target.value)}
+                  placeholder="Enter 6-digit code"
+                  required
+                />
+              </div>
+            </div>
+
+            {error && <div role="alert" className="register-error">{error}</div>}
+            {notice && <div role="status" className="register-trust">{notice}</div>}
+
+            <button className="register-submit" type="submit" disabled={otpLoading}>
+              {otpLoading ? "Verifying..." : "Verify email"}
+            </button>
+            <button
+              type="button"
+              onClick={handleResendOtp}
+              disabled={resendLoading}
+              className="register-login"
+            >
+              {resendLoading ? "Sending code..." : "Resend code"}
+            </button>
+          </form>
+        )}
 
         <p className="register-login">
 
