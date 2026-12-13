@@ -419,8 +419,8 @@ export async function verifySignupOtp(email, token) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
     throw new Error("Please enter a valid email address.");
   }
-  if (!/^\d{8}$/.test(normalizedToken)) {
-    throw new Error("Enter the 8-digit code from your email.");
+  if (!/^\d{6}$/.test(normalizedToken)) {
+    throw new Error("Enter the 6-digit code from your email.");
   }
 
   const { data, error } = await getSupabase().auth.verifyOtp({

@@ -28,7 +28,7 @@ variables have not been set.
 
 For customer and worker email verification, enable **Confirm email** in
 Supabase Auth and set the **Confirm signup** email template to include
-`{{ .Token }}` so users receive an 8-digit code. The signup forms verify the
+`{{ .Token }}` so users receive a 6-digit code. The signup forms verify the
 code with Supabase Auth. Configure valid custom SMTP for delivery to real
 users; Supabase's default mail service is restricted and rate-limited. The
 browser-storage development fallback does not send verification emails.
