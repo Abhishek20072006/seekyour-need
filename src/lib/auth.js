@@ -135,7 +135,7 @@ function reviewFromSupabaseRow(row) {
     serviceRequestId: row.service_request_id,
     workerId: row.worker_id,
     customerId: row.customer_id,
-    customerName: "Customer",
+    customerName: row.customer_name || "Customer",
     rating: Number(row.rating),
     comment: row.comment || "",
     createdAt: row.created_at,
@@ -581,7 +581,7 @@ export async function fetchPublicWorkerProfiles() {
 
   const { data: reviewRows, error: reviewsError } = await getSupabase()
     .from("worker_reviews")
-    .select("id, worker_id, rating, comment, created_at")
+    .select("id, worker_id, customer_name, rating, comment, created_at")
     .in("worker_id", workerIds)
     .order("created_at", { ascending: false });
 
@@ -1137,7 +1137,7 @@ export async function getWorkerReviews(workerId) {
   if (isSupabaseConfigured) {
     const { data, error } = await getSupabase()
       .from("worker_reviews")
-      .select("id, worker_id, rating, comment, created_at")
+      .select("id, worker_id, customer_name, rating, comment, created_at")
       .eq("worker_id", workerId)
       .order("created_at", { ascending: false });
     if (error) {
@@ -1348,7 +1348,7 @@ export async function submitWorkerReview(requestId, rating, comment = "") {
         rating: normalizedRating,
         comment: normalizedComment || null,
       })
-      .select("id, service_request_id, worker_id, rating, comment, created_at")
+      .select("id, service_request_id, worker_id, customer_id, customer_name, rating, comment, created_at")
       .single();
 
     if (insertError) {

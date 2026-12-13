@@ -79,6 +79,56 @@ function getWorkerAvailabilityForDate(worker, date) {
   return null;
 }
 
+function WorkerReviewList({ reviews, workerName }) {
+  const writtenReviews = Array.isArray(reviews)
+    ? reviews.filter((review) => String(review.comment || "").trim())
+    : [];
+  const [showAll, setShowAll] = useState(false);
+
+  if (writtenReviews.length === 0) return null;
+
+  const visibleReviews = showAll ? writtenReviews : writtenReviews.slice(0, 2);
+
+  return (
+    <section
+      aria-label={`Written reviews for ${workerName || "worker"}`}
+      className="mt-4 rounded-xl border border-amber-100 bg-amber-50/60 p-3"
+    >
+      <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+        Recent reviews
+      </h3>
+      <div className="mt-2 space-y-3">
+        {visibleReviews.map((review) => (
+          <article key={review.id || review.createdAt}>
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-slate-700">
+                {review.customerName || "Customer"}
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-amber-700">
+                <Star size={13} className="fill-amber-400 text-amber-400" />
+                {Number(review.rating || 0)}/5
+              </span>
+            </div>
+            <p className="mt-1 break-words text-sm leading-5 text-slate-600">
+              {review.comment}
+            </p>
+          </article>
+        ))}
+      </div>
+      {writtenReviews.length > 2 && (
+        <button
+          type="button"
+          aria-expanded={showAll}
+          onClick={() => setShowAll((expanded) => !expanded)}
+          className="mt-3 text-sm font-semibold text-indigo-700 hover:text-indigo-900"
+        >
+          {showAll ? "Show fewer reviews" : `Show more reviews (${writtenReviews.length - 2})`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export default function FindWorkers() {
 
   // Worker state must be declared inside this component.
@@ -780,38 +830,10 @@ export default function FindWorkers() {
 
                   </div>
 
-                  {Array.isArray(worker.reviews) &&
-                    worker.reviews.filter((review) => review.comment?.trim()).length > 0 && (
-                      <section
-                        aria-label={`Written reviews for ${worker.name || "worker"}`}
-                        className="mt-4 rounded-xl border border-amber-100 bg-amber-50/60 p-3"
-                      >
-                        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                          Recent reviews
-                        </h3>
-                        <div className="mt-2 space-y-3">
-                          {worker.reviews
-                            .filter((review) => review.comment?.trim())
-                            .slice(0, 2)
-                            .map((review) => (
-                              <article key={review.id || review.createdAt}>
-                                <div className="flex items-center justify-between gap-2 text-xs">
-                                  <span className="font-semibold text-slate-700">
-                                    {review.customerName || "Customer"}
-                                  </span>
-                                  <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-amber-700">
-                                    <Star size={13} className="fill-amber-400 text-amber-400" />
-                                    {Number(review.rating || 0)}/5
-                                  </span>
-                                </div>
-                                <p className="mt-1 break-words text-sm leading-5 text-slate-600">
-                                  {review.comment}
-                                </p>
-                              </article>
-                            ))}
-                        </div>
-                      </section>
-                    )}
+                  <WorkerReviewList
+                    reviews={worker.reviews}
+                    workerName={worker.name}
+                  />
 
                   <div className="mt-5 flex flex-wrap gap-2">
 

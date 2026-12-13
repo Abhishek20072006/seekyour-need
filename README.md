@@ -53,7 +53,11 @@ and photo URL fields, the `worker_reviews` table and RLS policies, a restricted
 public view of approved worker profiles, the `worker-photos` Storage bucket,
 admin read policies, and the admin payment-recording function.
 
-After the migration:
+Then apply `supabase/migrations/202612130002_worker_review_customer_names.sql`.
+It backfills reviewer names from customer profiles and uses profile names for
+new reviews; these names are displayed publicly with the reviews.
+
+After both migrations:
 
 1. Sign in to the website with a worker account and save the worker profile.
    Photos upload to Supabase Storage; schedule and locations are stored on the
