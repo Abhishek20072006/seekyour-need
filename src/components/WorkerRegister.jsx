@@ -65,7 +65,10 @@ export default function WorkerRegister() {
       return;
     }
 
-    if (!/^[0-9+\-\s()]{7,20}$/.test(form.phone.trim())) {
+    if (
+      !/^[0-9+\-\s()]{7,20}$/.test(form.phone.trim()) ||
+      !/\d/.test(form.phone)
+    ) {
       setError("Please enter a valid phone number.");
       return;
     }

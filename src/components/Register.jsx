@@ -15,6 +15,8 @@ export default function Register() {
 
     email: "",
 
+    phone: "",
+
     password: "",
 
     confirmPassword: "",
@@ -55,6 +57,17 @@ export default function Register() {
 
     }
 
+    if (
+      !/^[0-9+\-\s()]{7,20}$/.test(form.phone.trim()) ||
+      !/\d/.test(form.phone)
+    ) {
+
+      setError("Please enter a valid phone number.");
+
+      return;
+
+    }
+
     setLoading(true);
 
     try {
@@ -64,6 +77,8 @@ export default function Register() {
         name: form.name,
 
         email: form.email,
+
+        phone: form.phone.trim(),
 
         password: form.password,
         role: selectedRole,
@@ -745,6 +760,38 @@ export default function Register() {
                 onChange={handleChange}
 
                 autoComplete="email"
+
+                required
+
+              />
+
+            </div>
+
+          </div>
+
+          <div className="register-field">
+
+            <label htmlFor="register-phone">Phone number</label>
+
+            <div className="register-input-wrap">
+
+              <span className="register-input-icon">☎</span>
+
+              <input
+
+                id="register-phone"
+
+                name="phone"
+
+                type="tel"
+
+                placeholder="Enter your phone number"
+
+                value={form.phone}
+
+                onChange={handleChange}
+
+                autoComplete="tel"
 
                 required
 

@@ -217,12 +217,13 @@ export function getUsers() {
 export async function createAccount(form = {}) {
   const name = String(form.name || form.fullName || "").trim();
   const email = String(form.email || "").trim().toLowerCase();
+  const phone = String(form.phone || "").trim();
   const password = String(form.password || "");
   const role = normalizeRole(
     form.role || form.accountType || form.userType
   );
 
-  if (!name || !email || !password) {
+  if (!name || !email || !phone || !password) {
     throw new Error("Please fill in all required fields.");
   }
 
@@ -232,6 +233,10 @@ export async function createAccount(form = {}) {
 
   if (password.length < 6) {
     throw new Error("Password must contain at least 6 characters.");
+  }
+
+  if (!/^[0-9+\-\s()]{7,20}$/.test(phone) || !/\d/.test(phone)) {
+    throw new Error("Please enter a valid phone number.");
   }
 
   if (isSupabaseConfigured) {
@@ -244,7 +249,7 @@ export async function createAccount(form = {}) {
           name,
           full_name: name,
           role,
-          phone: form.phone || "",
+          phone,
           profession: form.profession || form.category || "Other",
           category: form.category || form.profession || "Other",
           location: form.location || "",
@@ -268,7 +273,7 @@ export async function createAccount(form = {}) {
           fullName: name,
           email: data.user.email,
           role,
-          phone: form.phone || "",
+          phone,
         };
 
         writeStorage(CURRENT_USER_KEY, currentUser);
@@ -284,7 +289,7 @@ export async function createAccount(form = {}) {
         userId: data.user.id,
         name,
         email,
-        phone: form.phone || "",
+        phone,
         profession: form.profession || form.category || "Other",
         category: form.category || form.profession || "Other",
         location: form.location || "",
@@ -310,6 +315,7 @@ export async function createAccount(form = {}) {
         name,
         fullName: name,
         email,
+        phone,
         role,
         verificationStatus:
           role === "worker" ? "pending" : "approved",
@@ -334,6 +340,7 @@ export async function createAccount(form = {}) {
     name,
     fullName: name,
     email,
+    phone,
     password,
     role,
     createdAt: now,
@@ -354,7 +361,7 @@ export async function createAccount(form = {}) {
       userId: newUser.id,
       name,
       email,
-      phone: form.phone || "",
+      phone,
       profession: form.profession || form.category || "Other",
       category: form.category || form.profession || "Other",
       location: form.location || "",
@@ -377,6 +384,7 @@ export async function createAccount(form = {}) {
     name,
     fullName: name,
     email,
+    phone,
     role,
     verificationStatus: newUser.verificationStatus,
   };
