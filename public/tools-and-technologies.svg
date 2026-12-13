@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <rect width="1600" height="900" fill="#F8FAFC"/>
+
+  <text x="800" y="68" text-anchor="middle" font-family="Arial, Helvetica, sans-serif"
+        font-size="44" font-weight="700" fill="#0F172A">Tools and Technologies</text>
+  <text x="800" y="108" text-anchor="middle" font-family="Arial, Helvetica, sans-serif"
+        font-size="22" fill="#64748B">SeekYourNeed system architecture</text>
+
+  <!-- Users -->
+  <rect x="40" y="210" width="300" height="480" rx="24" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="2"/>
+  <text x="190" y="255" text-anchor="middle" font-family="Arial" font-size="26" font-weight="700" fill="#1D4ED8">Users</text>
+
+  <rect x="85" y="300" width="210" height="82" rx="16" fill="#FFFFFF" stroke="#93C5FD" stroke-width="2"/>
+  <text x="190" y="348" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">Customer</text>
+
+  <rect x="85" y="410" width="210" height="82" rx="16" fill="#FFFFFF" stroke="#93C5FD" stroke-width="2"/>
+  <text x="190" y="458" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">Worker</text>
+
+  <rect x="85" y="520" width="210" height="82" rx="16" fill="#FFFFFF" stroke="#93C5FD" stroke-width="2"/>
+  <text x="190" y="568" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">Administrator</text>
+
+  <!-- Frontend -->
+  <rect x="410" y="210" width="350" height="480" rx="24" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="2"/>
+  <text x="585" y="255" text-anchor="middle" font-family="Arial" font-size="26" font-weight="700" fill="#7C3AED">Frontend</text>
+
+  <rect x="455" y="300" width="260" height="82" rx="16" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="2"/>
+  <text x="585" y="348" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">React</text>
+
+  <rect x="455" y="410" width="260" height="82" rx="16" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="2"/>
+  <text x="585" y="458" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">Vite + React Router</text>
+
+  <rect x="455" y="520" width="260" height="82" rx="16" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="2"/>
+  <text x="585" y="568" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">Tailwind CSS</text>
+
+  <text x="585" y="648" text-anchor="middle" font-family="Arial" font-size="18" fill="#64748B">Responsive user interface</text>
+
+  <!-- Supabase -->
+  <rect x="830" y="210" width="350" height="480" rx="24" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="2"/>
+  <text x="1005" y="255" text-anchor="middle" font-family="Arial" font-size="26" font-weight="700" fill="#059669">Supabase Backend</text>
+
+  <rect x="875" y="300" width="260" height="82" rx="16" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="2"/>
+  <text x="1005" y="348" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">Authentication</text>
+
+  <rect x="875" y="410" width="260" height="82" rx="16" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="2"/>
+  <text x="1005" y="458" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">Row-Level Security</text>
+
+  <rect x="875" y="520" width="260" height="82" rx="16" fill="#FFFFFF" stroke="#6EE7B7" stroke-width="2"/>
+  <text x="1005" y="568" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">Supabase Storage</text>
+
+  <text x="1005" y="648" text-anchor="middle" font-family="Arial" font-size="18" fill="#64748B">Identity, access, and files</text>
+
+  <!-- Database -->
+  <rect x="1250" y="210" width="310" height="480" rx="24" fill="#FFF7ED" stroke="#FED7AA" stroke-width="2"/>
+  <text x="1405" y="255" text-anchor="middle" font-family="Arial" font-size="26" font-weight="700" fill="#EA580C">Database</text>
+
+  <rect x="1295" y="300" width="220" height="82" rx="16" fill="#FFFFFF" stroke="#FDBA74" stroke-width="2"/>
+  <text x="1405" y="348" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">PostgreSQL</text>
+
+  <rect x="1295" y="410" width="220" height="82" rx="16" fill="#FFFFFF" stroke="#FDBA74" stroke-width="2"/>
+  <text x="1405" y="458" text-anchor="middle" font-family="Arial" font-size="21" font-weight="700" fill="#0F172A">Profiles</text>
+
+  <rect x="1295" y="520" width="220" height="82" rx="16" fill="#FFFFFF" stroke="#FDBA74" stroke-width="2"/>
+  <text x="1405" y="558" text-anchor="middle" font-family="Arial" font-size="20" font-weight="700" fill="#0F172A">Requests &amp; Reviews</text>
+
+  <text x="1405" y="648" text-anchor="middle" font-family="Arial" font-size="18" fill="#64748B">Persistent platform data</text>
+
+  <!-- Arrows -->
+  <defs>
+    <marker id="arrowBlue" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <path d="M340 450 H410" stroke="#2563EB" stroke-width="5" marker-end="url(#arrowBlue)"/>
+  <text x="375" y="430" text-anchor="middle" font-family="Arial" font-size="17" fill="#64748B">Use</text>
+
+  <path d="M760 450 H830" stroke="#7C3AED" stroke-width="5" marker-end="url(#arrowGreen)"/>
+  <text x="795" y="430" text-anchor="middle" font-family="Arial" font-size="17" fill="#64748B">API</text>
+
+  <path d="M1180 450 H1250" stroke="#059669" stroke-width="5" marker-end="url(#arrowGreen)"/>
+  <text x="1215" y="430" text-anchor="middle" font-family="Arial" font-size="17" fill="#64748B">Query</text>
+
+  <!-- Development fallback -->
+  <rect x="410" y="750" width="770" height="90" rx="20" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <text x="795" y="790" text-anchor="middle" font-family="Arial" font-size="22" font-weight="700" fill="#334155">Browser Storage</text>
+  <text x="795" y="820" text-anchor="middle" font-family="Arial" font-size="18" fill="#64748B">Development fallback for local testing</text>
+</svg>

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <rect width="1600" height="900" fill="#F8FAFC"/>
+
+  <text x="800" y="72" text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif" font-size="44" font-weight="700"
+        fill="#0F172A">SeekYourNeed System Workflow</text>
+  <text x="800" y="112" text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif" font-size="22"
+        fill="#64748B">Customer, worker, and administrator interaction process</text>
+
+  <!-- customer lane -->
+  <rect x="45" y="155" width="1510" height="210" rx="24" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <rect x="45" y="155" width="170" height="210" rx="24" fill="#2563EB"/>
+  <text x="130" y="235" text-anchor="middle" font-family="Arial" font-size="28" font-weight="700" fill="#FFFFFF">CUSTOMER</text>
+  <circle cx="130" cy="300" r="38" fill="#FFFFFF" opacity=".95"/>
+  <text x="130" y="316" text-anchor="middle" font-family="Arial" font-size="44" fill="#2563EB">👤</text>
+
+  <rect x="250" y="205" width="260" height="110" rx="18" fill="#FFFFFF" stroke="#93C5FD" stroke-width="2"/>
+  <text x="380" y="248" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">1. Register / Login</text>
+  <text x="380" y="284" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">Create account and</text>
+  <text x="380" y="309" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">sign in securely</text>
+
+  <path d="M510 260 H555" stroke="#2563EB" stroke-width="5" marker-end="url(#arrow)"/>
+
+  <rect x="555" y="205" width="260" height="110" rx="18" fill="#FFFFFF" stroke="#93C5FD" stroke-width="2"/>
+  <text x="685" y="248" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">2. Search Workers</text>
+  <text x="685" y="284" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">Filter by service and</text>
+  <text x="685" y="309" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">location</text>
+
+  <path d="M815 260 H860" stroke="#2563EB" stroke-width="5" marker-end="url(#arrow)"/>
+
+  <rect x="860" y="205" width="260" height="110" rx="18" fill="#FFFFFF" stroke="#93C5FD" stroke-width="2"/>
+  <text x="990" y="248" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">3. Submit Request</text>
+  <text x="990" y="284" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">Add service details and</text>
+  <text x="990" y="309" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">preferred time</text>
+
+  <path d="M1120 260 H1165" stroke="#2563EB" stroke-width="5" marker-end="url(#arrow)"/>
+
+  <rect x="1165" y="205" width="340" height="110" rx="18" fill="#FFFFFF" stroke="#93C5FD" stroke-width="2"/>
+  <text x="1335" y="248" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">8. Track &amp; Review</text>
+  <text x="1335" y="284" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">Check status and submit a</text>
+  <text x="1335" y="309" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">completed-booking review</text>
+
+  <!-- worker lane -->
+  <rect x="45" y="405" width="1510" height="210" rx="24" fill="#FFF7ED" stroke="#FED7AA"/>
+  <rect x="45" y="405" width="170" height="210" rx="24" fill="#F97316"/>
+  <text x="130" y="485" text-anchor="middle" font-family="Arial" font-size="28" font-weight="700" fill="#FFFFFF">WORKER</text>
+  <circle cx="130" cy="550" r="38" fill="#FFFFFF" opacity=".95"/>
+  <text x="130" y="566" text-anchor="middle" font-family="Arial" font-size="44" fill="#F97316">🔧</text>
+
+  <rect x="250" y="455" width="260" height="110" rx="18" fill="#FFFFFF" stroke="#FDBA74" stroke-width="2"/>
+  <text x="380" y="498" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">4. Receive Request</text>
+  <text x="380" y="534" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">View customer service</text>
+  <text x="380" y="559" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">details</text>
+
+  <path d="M510 510 H555" stroke="#F97316" stroke-width="5" marker-end="url(#arrowOrange)"/>
+
+  <rect x="555" y="455" width="260" height="110" rx="18" fill="#FFFFFF" stroke="#FDBA74" stroke-width="2"/>
+  <text x="685" y="498" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">5. Manage Booking</text>
+  <text x="685" y="534" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">Confirm, schedule and</text>
+  <text x="685" y="559" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">update status</text>
+
+  <path d="M815 510 H860" stroke="#F97316" stroke-width="5" marker-end="url(#arrowOrange)"/>
+
+  <rect x="860" y="455" width="260" height="110" rx="18" fill="#FFFFFF" stroke="#FDBA74" stroke-width="2"/>
+  <text x="990" y="498" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">6. Complete Service</text>
+  <text x="990" y="534" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">Perform work and mark</text>
+  <text x="990" y="559" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">request complete</text>
+
+  <path d="M1120 510 H1165" stroke="#F97316" stroke-width="5" marker-end="url(#arrowOrange)"/>
+
+  <rect x="1165" y="455" width="340" height="110" rx="18" fill="#FFFFFF" stroke="#FDBA74" stroke-width="2"/>
+  <text x="1335" y="498" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">7. Update History</text>
+  <text x="1335" y="534" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">Save job and payment</text>
+  <text x="1335" y="559" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">information</text>
+
+  <!-- admin lane -->
+  <rect x="45" y="655" width="1510" height="200" rx="24" fill="#F0FDF4" stroke="#BBF7D0"/>
+  <rect x="45" y="655" width="170" height="200" rx="24" fill="#16A34A"/>
+  <text x="130" y="730" text-anchor="middle" font-family="Arial" font-size="28" font-weight="700" fill="#FFFFFF">ADMIN</text>
+  <circle cx="130" cy="795" r="38" fill="#FFFFFF" opacity=".95"/>
+  <text x="130" y="811" text-anchor="middle" font-family="Arial" font-size="44" fill="#16A34A">⚙</text>
+
+  <rect x="250" y="700" width="440" height="110" rx="18" fill="#FFFFFF" stroke="#86EFAC" stroke-width="2"/>
+  <text x="470" y="743" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">A. Verify Worker Profiles</text>
+  <text x="470" y="779" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">Approve profiles for public</text>
+  <text x="470" y="804" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">worker discovery</text>
+
+  <path d="M690 755 H735" stroke="#16A34A" stroke-width="5" marker-end="url(#arrowGreen)"/>
+
+  <rect x="735" y="700" width="770" height="110" rx="18" fill="#FFFFFF" stroke="#86EFAC" stroke-width="2"/>
+  <text x="1120" y="743" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0F172A">B. Monitor Platform Operations</text>
+  <text x="1120" y="779" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">Review users, bookings, payment records, and</text>
+  <text x="1120" y="804" text-anchor="middle" font-family="Arial" font-size="19" fill="#475569">completed service activity</text>
+
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrowOrange" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#F97316"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#16A34A"/>
+    </marker>
+  </defs>
+</svg>

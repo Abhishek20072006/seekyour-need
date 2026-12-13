@@ -1,0 +1,9 @@
+.env*
+node_modules
+dist
+*.pptx
+*.docx
+docx-extraction.txt
+pptx-extraction.txt
+create-synopsis-presentation.cjs
+extract-existing.cjs
