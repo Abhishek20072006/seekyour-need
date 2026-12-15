@@ -11,6 +11,21 @@ import {
   verifySignupOtp,
 } from "../lib/auth";
 import { isSupabaseConfigured } from "../lib/supabase";
+import { KARNATAKA_CITIES } from "../lib/serviceAreas";
+
+const WORKER_PROFESSIONS = [
+  "Plumbing",
+  "Electrical",
+  "Cleaning",
+  "Painting",
+  "Carpentry",
+  "Home Repair",
+  "IT Support",
+  "Gardening",
+  "Domestic Work",
+  "Personal Work",
+  "Other",
+];
 
 export default function Register() {
   const navigate = useNavigate();
@@ -68,8 +83,13 @@ export default function Register() {
         return;
       }
 
-      if (!form.profession.trim() || !form.location.trim()) {
-        setError("Enter your profession and service location.");
+      if (!WORKER_PROFESSIONS.includes(form.profession)) {
+        setError("Select a profession from the list.");
+        return;
+      }
+
+      if (!KARNATAKA_CITIES.includes(form.location)) {
+        setError("Select a service location from the list.");
         return;
       }
     }
@@ -912,15 +932,31 @@ export default function Register() {
                 <label htmlFor="register-profession">Profession *</label>
                 <div className="register-input-wrap">
                   <span className="register-input-icon">♧</span>
-                  <input
+                  <select
                     id="register-profession"
                     name="profession"
-                    type="text"
-                    placeholder="e.g. Electrician"
                     value={form.profession}
                     onChange={handleChange}
                     required
-                  />
+                    style={{
+                      width: "100%",
+                      border: 0,
+                      outline: 0,
+                      background: "transparent",
+                      color: form.profession ? "#17213a" : "#9aa9c1",
+                      fontSize: "14px",
+                      padding: "16px 0",
+                    }}
+                  >
+                    <option value="" disabled>
+                      Select your profession
+                    </option>
+                    {WORKER_PROFESSIONS.map((profession) => (
+                      <option key={profession} value={profession}>
+                        {profession}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -928,15 +964,31 @@ export default function Register() {
                 <label htmlFor="register-location">Service location *</label>
                 <div className="register-input-wrap">
                   <span className="register-input-icon">⌖</span>
-                  <input
+                  <select
                     id="register-location"
                     name="location"
-                    type="text"
-                    placeholder="e.g. Davangere"
                     value={form.location}
                     onChange={handleChange}
                     required
-                  />
+                    style={{
+                      width: "100%",
+                      border: 0,
+                      outline: 0,
+                      background: "transparent",
+                      color: form.location ? "#17213a" : "#9aa9c1",
+                      fontSize: "14px",
+                      padding: "16px 0",
+                    }}
+                  >
+                    <option value="" disabled>
+                      Select your service city
+                    </option>
+                    {KARNATAKA_CITIES.map((city) => (
+                      <option key={city} value={city}>
+                        {city}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
