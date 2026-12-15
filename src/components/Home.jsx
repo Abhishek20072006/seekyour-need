@@ -57,6 +57,7 @@ import {
 } from "lucide-react";
 
 import { getCurrentUser, getMyServiceRequests, logoutUser } from "../lib/auth";
+import { KARNATAKA_SERVICE_AREAS } from "../lib/serviceAreas";
 
 import "animate.css";
 
@@ -177,6 +178,9 @@ const Home = () => {
   const [searchTerm, setSearchTerm] = useState("");
 
   const [location, setLocation] = useState("");
+  const [district, setDistrict] = useState("");
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationError, setLocationError] = useState("");
   const [customerRequests, setCustomerRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [requestsError, setRequestsError] = useState("");
@@ -282,12 +286,106 @@ const Home = () => {
         searchTerm: searchTerm.trim(),
 
         location: location.trim(),
+        district: district.trim(),
 
       },
 
     });
 
   };
+
+  const handleUseCurrentLocation = async () => {
+    setLocationError("");
+
+    if (!navigator.geolocation) {
+      setLocationError("Current location is not available in this browser.");
+      return;
+    }
+
+    setLocationLoading(true);
+
+    try {
+      const position = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: false,
+          timeout: 10000,
+          maximumAge: 60000,
+        });
+      });
+
+      const reverseGeocodeUrl = new URL(
+        "https://nominatim.openstreetmap.org/reverse"
+      );
+      reverseGeocodeUrl.search = new URLSearchParams({
+        format: "jsonv2",
+        addressdetails: "1",
+        zoom: "14",
+        lat: String(position.coords.latitude),
+        lon: String(position.coords.longitude),
+        "accept-language": "en",
+      }).toString();
+
+      const response = await fetch(reverseGeocodeUrl, {
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error("The location service could not find your district.");
+      }
+
+      const result = await response.json();
+      const address = result.address || {};
+      const detectedDistrict =
+        address.state_district || address.county || address.district || "";
+      const area =
+        address.neighbourhood ||
+        address.suburb ||
+        address.quarter ||
+        address.village ||
+        address.hamlet ||
+        "";
+      const city =
+        address.city ||
+        address.town ||
+        address.municipality ||
+        address.city_district ||
+        "";
+      const detectedLocation = [
+        area,
+        city,
+        detectedDistrict,
+      ]
+        .filter((value, index, values) => value && values.indexOf(value) === index)
+        .join(", ");
+
+      if (!detectedLocation) {
+        throw new Error("No city, area, or district was found for your location.");
+      }
+
+      setLocation(detectedLocation);
+      setDistrict(detectedDistrict);
+    } catch (error) {
+      if (error?.code === 1) {
+        setLocationError("Location permission was denied. Allow access and try again.");
+      } else if (error?.code === 2) {
+        setLocationError("Your current location could not be determined.");
+      } else if (error?.code === 3) {
+        setLocationError("The location request timed out. Please try again.");
+      } else {
+        setLocationError(error.message || "Unable to detect your current district.");
+      }
+    } finally {
+      setLocationLoading(false);
+    }
+  };
+
+  const serviceLocationSuggestions = [
+    ...new Set(
+      Object.entries(KARNATAKA_SERVICE_AREAS).flatMap(([city, areas]) => [
+        city,
+        ...areas.map((area) => `${area}, ${city}`),
+      ])
+    ),
+  ];
 
 
 
@@ -780,10 +878,16 @@ const Home = () => {
 
                     aria-label="Search for a service or worker"
 
+                    list="home-service-suggestions"
+
                     className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
 
                   />
-
+                  <datalist id="home-service-suggestions">
+                    {services.map((service) => (
+                      <option key={service.name} value={service.name} />
+                    ))}
+                  </datalist>
                 </div>
 
 
@@ -804,18 +908,53 @@ const Home = () => {
 
                     value={location}
 
-                    onChange={(event) => setLocation(event.target.value)}
+                    onChange={(event) => {
+                      setLocation(event.target.value);
+                      setDistrict("");
+                      setLocationError("");
+                    }}
 
                     placeholder="Your city or area"
 
                     aria-label="Your location"
 
+                    list="home-location-suggestions"
+
                     className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
 
                   />
-
+                  <datalist id="home-location-suggestions">
+                    {serviceLocationSuggestions.map((place) => (
+                      <option key={place} value={place} />
+                    ))}
+                  </datalist>
                 </div>
 
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 px-1">
+                <button
+                  type="button"
+                  onClick={handleUseCurrentLocation}
+                  disabled={locationLoading}
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:text-blue-900 disabled:cursor-wait disabled:opacity-60"
+                >
+                  <MapPin size={16} />
+                  {locationLoading ? "Finding your location..." : "Use my current location"}
+                </button>
+                <span className="text-xs text-slate-500">
+                  Clicking this asks permission and sends coordinates to OpenStreetMap to find your district.
+                </span>
+                {district && (
+                  <span className="text-xs font-semibold text-slate-700">
+                    District: {district}
+                  </span>
+                )}
+                {locationError && (
+                  <span role="alert" className="w-full text-sm text-red-600">
+                    {locationError}
+                  </span>
+                )}
               </div>
 
 

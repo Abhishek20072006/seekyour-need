@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import {
 
@@ -132,13 +132,19 @@ function WorkerReviewList({ reviews, workerName }) {
 export default function FindWorkers() {
 
   // Worker state must be declared inside this component.
+  const routeLocation = useLocation();
 
   const [workers, setWorkers] = useState([]);
   const [workerLoadError, setWorkerLoadError] = useState("");
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(
+    () => routeLocation.state?.searchTerm || ""
+  );
 
-  const [location, setLocation] = useState("");
+  const [location, setLocation] = useState(
+    () => routeLocation.state?.location || ""
+  );
+  const [district] = useState(() => routeLocation.state?.district || "");
 
   const [category, setCategory] = useState("All");
 
@@ -252,7 +258,10 @@ export default function FindWorkers() {
   const filteredWorkers = useMemo(() => {
     const term = search.trim().toLowerCase();
 
-    const place = location.trim().toLowerCase();
+    const placeTerms = location
+      .split(",")
+      .map((part) => part.trim().toLowerCase())
+      .filter(Boolean);
 
     const workerLocations = (worker) => [
       worker.location,
@@ -290,9 +299,11 @@ export default function FindWorkers() {
       const matchesSearch = !term || searchableText.includes(term);
 
       const matchesLocation =
-
-        workerLocations(worker).some((workerLocation) =>
-          workerLocation.includes(place)
+        placeTerms.length === 0 ||
+        placeTerms.some((place) =>
+          workerLocations(worker).some((workerLocation) =>
+            workerLocation.includes(place)
+          )
         );
 
       const matchesCategory =
@@ -614,6 +625,11 @@ export default function FindWorkers() {
                 aria-label="Filter by location"
 
               />
+              {district && (
+                <p className="mt-1 pl-10 text-xs font-medium text-slate-500">
+                  Detected district: {district}
+                </p>
+              )}
 
             </div>
 
