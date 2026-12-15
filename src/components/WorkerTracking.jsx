@@ -73,6 +73,7 @@ import {
   getWorkerReviews,
   updateRequestStatus,
   markRequestPaymentReceived,
+  uploadWorkerLicense,
 } from "../lib/auth";
 
 
@@ -286,6 +287,59 @@ function StatCard({ title, value, detail, icon: Icon, color }) {
 }
 
 
+
+function WorkerLicenseUpload({ onUploaded }) {
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleUpload() {
+    setError("");
+    setBusy(true);
+    try {
+      const licensePath = await uploadWorkerLicense(file);
+      onUploaded(licensePath);
+    } catch (uploadError) {
+      setError(uploadError.message || "Unable to upload your license.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+      <h2 className="font-bold text-slate-900">Upload your labour license</h2>
+      <p className="mt-1 text-sm leading-6 text-slate-600">
+        A license is required for admin verification. The file is private and only admins can view it.
+      </p>
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <input
+          type="file"
+          accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+          onChange={(event) => {
+            setFile(event.target.files?.[0] || null);
+            setError("");
+          }}
+          className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm sm:max-w-md"
+        />
+        <button
+          type="button"
+          onClick={handleUpload}
+          disabled={!file || busy}
+          className="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {busy ? "Uploading..." : "Upload license"}
+        </button>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">PDF, JPG, or PNG · maximum 10 MB.</p>
+      {error && (
+        <p role="alert" className="mt-3 text-sm font-medium text-red-700">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
 
 export default function WorkerTracking() {
 
@@ -1460,6 +1514,13 @@ async function confirmPaymentReceived(job) {
 
 
         <main className="mx-auto max-w-7xl p-4 sm:p-7">
+          {!profile.licensePath && (
+            <WorkerLicenseUpload
+              onUploaded={(licensePath) =>
+                setProfile((current) => ({ ...current, licensePath }))
+              }
+            />
+          )}
 
           {notice && (
 

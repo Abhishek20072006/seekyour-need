@@ -1,106 +1,122 @@
 import { useState } from "react";
 
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import {
   createAccount,
+  getWorkerLicenseFileError,
+  loginUser,
   resendSignupOtp,
+  uploadWorkerLicense,
   verifySignupOtp,
 } from "../lib/auth";
+import { isSupabaseConfigured } from "../lib/supabase";
 
 export default function Register() {
-
   const navigate = useNavigate();
-  const [selectedRole, setSelectedRole] = useState("customer");
+  const [searchParams] = useSearchParams();
+  const [selectedRole, setSelectedRole] = useState(
+    searchParams.get("role") === "worker" ? "worker" : "customer"
+  );
 
   const [form, setForm] = useState({
-
     name: "",
-
     email: "",
-
     phone: "",
-
+    profession: "",
+    location: "",
+    experience: "0",
+    description: "",
     password: "",
-
     confirmPassword: "",
-
   });
 
   const [error, setError] = useState("");
-
   const [loading, setLoading] = useState(false);
   const [awaitingOtp, setAwaitingOtp] = useState(false);
+  const [awaitingLicenseUpload, setAwaitingLicenseUpload] = useState(false);
   const [pendingEmail, setPendingEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [otpLoading, setOtpLoading] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [notice, setNotice] = useState("");
-
   const [showPassword, setShowPassword] = useState(false);
+  const [licenseFile, setLicenseFile] = useState(null);
 
   function handleChange(e) {
-
     setForm({ ...form, [e.target.name]: e.target.value });
+  }
 
+  function handleLicenseChange(event) {
+    setLicenseFile(event.target.files?.[0] || null);
+    setError("");
   }
 
   async function handleSubmit(e) {
-
     e.preventDefault();
-
     setError("");
 
+    if (selectedRole === "worker") {
+      if (!isSupabaseConfigured) {
+        setError("Configure Supabase before worker registration so the license can be uploaded securely.");
+        return;
+      }
+
+      const licenseError = getWorkerLicenseFileError(licenseFile);
+      if (licenseError) {
+        setError(licenseError);
+        return;
+      }
+
+      if (!form.profession.trim() || !form.location.trim()) {
+        setError("Enter your profession and service location.");
+        return;
+      }
+    }
+
     if (form.password !== form.confirmPassword) {
-
       setError("Passwords do not match.");
-
       return;
-
     }
 
     if (form.password.length < 6) {
-
       setError("Password must contain at least 6 characters.");
-
       return;
-
     }
 
     if (
       !/^[0-9+\-\s()]{7,20}$/.test(form.phone.trim()) ||
       !/\d/.test(form.phone)
     ) {
-
       setError("Please enter a valid phone number.");
-
       return;
-
     }
 
     setLoading(true);
+    let canRetryLicenseUpload = false;
 
     try {
-
       const result = await createAccount({
-
         name: form.name,
-
         email: form.email,
-
         phone: form.phone.trim(),
-
         password: form.password,
         role: selectedRole,
-
+        ...(selectedRole === "worker"
+          ? {
+              profession: form.profession.trim(),
+              category: form.profession.trim(),
+              location: form.location.trim(),
+              experience: Number(form.experience || 0),
+              description: form.description.trim(),
+              available: true,
+            }
+          : {}),
       });
 
       if (result === false) {
-
         setError("An account with this email may already exist.");
-
         return;
-
       }
 
       if (result.requiresEmailConfirmation) {
@@ -111,18 +127,26 @@ export default function Register() {
         return;
       }
 
-      navigate(result.role === "worker" ? "/worker-tracking" : "/", { replace: true });
-
+      if (result.role === "worker") {
+        await loginUser(form.email, form.password, "worker");
+        canRetryLicenseUpload = true;
+        await uploadWorkerLicense(licenseFile);
+        navigate("/worker-tracking", { replace: true });
+      } else {
+        navigate("/", { replace: true });
+      }
     } catch (err) {
-
-      setError(err.message || "Registration failed. Please try again.");
-
+      if (canRetryLicenseUpload) {
+        setAwaitingLicenseUpload(true);
+        setError(
+          `Your account was created, but the license upload did not finish. ${err.message || "Please retry the upload."}`
+        );
+      } else {
+        setError(err.message || "Registration failed. Please try again.");
+      }
     } finally {
-
       setLoading(false);
-
     }
-
   }
 
   async function handleVerifyOtp(event) {
@@ -133,13 +157,41 @@ export default function Register() {
 
     try {
       const user = await verifySignupOtp(pendingEmail, otp);
-      navigate(user.role === "worker" ? "/worker-tracking" : "/", {
-        replace: true,
-      });
+      if (user.role === "worker") {
+        try {
+          await uploadWorkerLicense(licenseFile);
+        } catch (uploadError) {
+          setAwaitingOtp(false);
+          setAwaitingLicenseUpload(true);
+          setError(
+            `Your email is verified, but the license upload did not finish. ${uploadError.message || "Please retry the upload."}`
+          );
+          return;
+        }
+        navigate("/worker-tracking", { replace: true });
+      } else {
+        navigate("/", { replace: true });
+      }
     } catch (err) {
       setError(err.message || "Unable to verify your email.");
     } finally {
       setOtpLoading(false);
+    }
+  }
+
+  async function handleRetryLicenseUpload() {
+    setError("");
+    setLoading(true);
+
+    try {
+      const licenseError = getWorkerLicenseFileError(licenseFile);
+      if (licenseError) throw new Error(licenseError);
+      await uploadWorkerLicense(licenseFile);
+      navigate("/worker-tracking", { replace: true });
+    } catch (err) {
+      setError(err.message || "Unable to upload your license.");
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -721,7 +773,7 @@ export default function Register() {
         </p>
 
         {/* Choose account type */}
-        <div hidden={awaitingOtp} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "24px" }}>
+        <div hidden={awaitingOtp || awaitingLicenseUpload} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "24px" }}>
           <button
             type="button"
             onClick={() => setSelectedRole("customer")}
@@ -756,7 +808,7 @@ export default function Register() {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} hidden={awaitingOtp}>
+        <form onSubmit={handleSubmit} hidden={awaitingOtp || awaitingLicenseUpload}>
 
           <div className="register-field">
 
@@ -854,6 +906,98 @@ export default function Register() {
 
           </div>
 
+          {selectedRole === "worker" && (
+            <>
+              <div className="register-field">
+                <label htmlFor="register-profession">Profession *</label>
+                <div className="register-input-wrap">
+                  <span className="register-input-icon">♧</span>
+                  <input
+                    id="register-profession"
+                    name="profession"
+                    type="text"
+                    placeholder="e.g. Electrician"
+                    value={form.profession}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="register-field">
+                <label htmlFor="register-location">Service location *</label>
+                <div className="register-input-wrap">
+                  <span className="register-input-icon">⌖</span>
+                  <input
+                    id="register-location"
+                    name="location"
+                    type="text"
+                    placeholder="e.g. Davangere"
+                    value={form.location}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="register-field">
+                <label htmlFor="register-experience">Experience (years)</label>
+                <div className="register-input-wrap">
+                  <span className="register-input-icon">◷</span>
+                  <input
+                    id="register-experience"
+                    name="experience"
+                    type="number"
+                    min="0"
+                    max="60"
+                    value={form.experience}
+                    onChange={handleChange}
+                  />
+                </div>
+              </div>
+
+              <div className="register-field">
+                <label htmlFor="register-description">About your services</label>
+                <div className="register-input-wrap">
+                  <span className="register-input-icon">▤</span>
+                  <textarea
+                    id="register-description"
+                    name="description"
+                    placeholder="Describe your skills and services"
+                    value={form.description}
+                    onChange={handleChange}
+                    maxLength={1000}
+                    rows={3}
+                    style={{ width: "100%", border: 0, outline: 0, resize: "vertical", padding: "16px 0" }}
+                  />
+                </div>
+              </div>
+
+              <div className="register-field">
+                <label htmlFor="register-license">Verified labour license *</label>
+                <div className="register-input-wrap">
+                  <span className="register-input-icon">⇧</span>
+                  <input
+                    id="register-license"
+                    name="license"
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                    onChange={handleLicenseChange}
+                    required
+                  />
+                </div>
+                <p style={{ margin: "8px 0 0", color: "#71809a", fontSize: "12px" }}>
+                  PDF, JPG, or PNG · maximum 10 MB. Only admins can view this document.
+                </p>
+                {licenseFile && (
+                  <p style={{ margin: "6px 0 0", color: "#50617c", fontSize: "13px" }}>
+                    Selected: {licenseFile.name}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+
           <div className="register-field">
 
             <label htmlFor="register-password">Password</label>
@@ -949,6 +1093,31 @@ export default function Register() {
           </button>
 
         </form>
+
+        {awaitingLicenseUpload && (
+          <div className="register-field">
+            <h3 style={{ marginBottom: "8px" }}>Finish uploading your license</h3>
+            <p className="register-subtitle">
+              Your worker account is ready. Upload the required document to finish registration.
+            </p>
+            {error && <div role="alert" className="register-error">{error}</div>}
+            <label htmlFor="register-license-retry">Labour license (PDF, JPG, or PNG; max 10 MB)</label>
+            <input
+              id="register-license-retry"
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              onChange={handleLicenseChange}
+            />
+            <button
+              type="button"
+              className="register-submit"
+              onClick={handleRetryLicenseUpload}
+              disabled={loading}
+            >
+              {loading ? "Uploading license..." : "Upload license and continue"}
+            </button>
+          </div>
+        )}
 
         {awaitingOtp && (
           <form onSubmit={handleVerifyOtp}>

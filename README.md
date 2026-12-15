@@ -79,6 +79,21 @@ After all three worker-review migrations:
    records. For completed bookings, an admin can record that an offline cash
    or UPI payment was received.
 
+## Worker licenses and customer reports
+
+After applying the worker-review migrations above, apply
+`supabase/migrations/202612150001_worker_licenses_customer_reports.sql` in the
+Supabase SQL Editor. It adds a private Storage bucket for worker labour
+licenses, admin-only document access, and the `service_reports` table with
+customer/admin RLS policies.
+
+Worker registration requires a PDF, JPG, or PNG license up to 10 MB. The admin
+can create a short-lived secure link to review it under **Worker applications**.
+Workers who already registered can upload a missing license from their worker
+portal.
+Customers can report a request from **My Requests**; admins can review and
+resolve reports at `/admin/reports`.
+
 Payment methods are tracking preferences only. The website does not collect
 online payments or store card/bank credentials.
 

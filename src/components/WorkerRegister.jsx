@@ -9,15 +9,19 @@ import {
   MapPin,
   Clock,
   FileText,
+  FileUp,
   CheckCircle2,
 } from "lucide-react";
 
 import {
   createAccount,
+  getWorkerLicenseFileError,
   loginUser,
   resendSignupOtp,
+  uploadWorkerLicense,
   verifySignupOtp,
 } from "../lib/auth";
+import { isSupabaseConfigured } from "../lib/supabase";
 
 const initialForm = {
   name: "",
@@ -38,9 +42,11 @@ export default function WorkerRegister() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState(initialForm);
+  const [licenseFile, setLicenseFile] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [awaitingOtp, setAwaitingOtp] = useState(false);
+  const [awaitingLicenseUpload, setAwaitingLicenseUpload] = useState(false);
   const [pendingEmail, setPendingEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [otpLoading, setOtpLoading] = useState(false);
@@ -56,9 +62,25 @@ export default function WorkerRegister() {
     }));
   }
 
+  function handleLicenseChange(event) {
+    setLicenseFile(event.target.files?.[0] || null);
+    setError("");
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
+
+    if (!isSupabaseConfigured) {
+      setError("Configure Supabase before registering a worker so the license can be uploaded securely.");
+      return;
+    }
+
+    const licenseError = getWorkerLicenseFileError(licenseFile);
+    if (licenseError) {
+      setError(licenseError);
+      return;
+    }
 
     if (
       !form.name.trim() ||
@@ -95,6 +117,7 @@ export default function WorkerRegister() {
     }
 
     setLoading(true);
+    let canRetryLicenseUpload = false;
 
     try {
       const result = await createAccount({
@@ -122,12 +145,19 @@ export default function WorkerRegister() {
       // Sign in after successful registration so the worker
       // can see their own verification status.
       await loginUser(form.email, form.password);
+      canRetryLicenseUpload = true;
+      await uploadWorkerLicense(licenseFile);
 
       navigate("/worker-tracking", { replace: true });
     } catch (err) {
-      setError(
-        err?.message || "Unable to create your worker application."
-      );
+      if (canRetryLicenseUpload) {
+        setAwaitingLicenseUpload(true);
+        setError(
+          `Your account was created, but the license upload did not finish. ${err?.message || "Please retry the upload."}`
+        );
+      } else {
+        setError(err?.message || "Unable to create your worker application.");
+      }
     } finally {
       setLoading(false);
     }
@@ -141,11 +171,39 @@ export default function WorkerRegister() {
 
     try {
       await verifySignupOtp(pendingEmail, otp);
-      navigate("/worker-tracking", { replace: true });
     } catch (err) {
       setError(err?.message || "Unable to verify your email.");
+      setOtpLoading(false);
+      return;
+    }
+
+    try {
+      await uploadWorkerLicense(licenseFile);
+      navigate("/worker-tracking", { replace: true });
+    } catch (err) {
+      setAwaitingOtp(false);
+      setAwaitingLicenseUpload(true);
+      setError(
+        `Your email is verified, but the license upload did not finish. ${err?.message || "Please retry the upload."}`
+      );
     } finally {
       setOtpLoading(false);
+    }
+  }
+
+  async function handleRetryLicenseUpload() {
+    setError("");
+    setLoading(true);
+
+    try {
+      const licenseError = getWorkerLicenseFileError(licenseFile);
+      if (licenseError) throw new Error(licenseError);
+      await uploadWorkerLicense(licenseFile);
+      navigate("/worker-tracking", { replace: true });
+    } catch (err) {
+      setError(err?.message || "Unable to upload your license.");
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -233,7 +291,7 @@ export default function WorkerRegister() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} hidden={awaitingOtp} className="mt-7 space-y-5">
+          <form onSubmit={handleSubmit} hidden={awaitingOtp || awaitingLicenseUpload} className="mt-7 space-y-5">
             <div>
               <label
                 htmlFor="worker-name"
@@ -427,6 +485,39 @@ export default function WorkerRegister() {
               </div>
             </div>
 
+            <div>
+              <label
+                htmlFor="worker-license"
+                className="mb-2 block text-sm font-semibold text-slate-700"
+              >
+                Verified labour license *
+              </label>
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
+                <label
+                  htmlFor="worker-license"
+                  className="flex cursor-pointer items-center gap-3 text-sm font-semibold text-indigo-700"
+                >
+                  <FileUp size={19} />
+                  Choose license document
+                </label>
+                <input
+                  id="worker-license"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                  onChange={handleLicenseChange}
+                  className="sr-only"
+                />
+                <p className="mt-2 text-xs text-slate-500">
+                  PDF, JPG, or PNG · maximum 10 MB. Only admins can view this document.
+                </p>
+                {licenseFile && (
+                  <p className="mt-2 break-all text-sm text-slate-700">
+                    Selected: {licenseFile.name}
+                  </p>
+                )}
+              </div>
+            </div>
+
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <label
@@ -498,6 +589,45 @@ export default function WorkerRegister() {
               </Link>
             </p>
           </form>
+
+          {awaitingLicenseUpload && (
+            <div className="mt-7 space-y-5 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+              <div>
+                <h3 className="font-bold text-slate-900">
+                  Finish uploading your license
+                </h3>
+                <p className="mt-1 text-sm leading-6 text-slate-600">
+                  Your account is ready. Upload the required document to finish your worker application.
+                </p>
+              </div>
+              <label
+                htmlFor="worker-license-retry"
+                className="block text-sm font-semibold text-slate-700"
+              >
+                Labour license (PDF, JPG, or PNG; max 10 MB)
+              </label>
+              <input
+                id="worker-license-retry"
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                onChange={handleLicenseChange}
+                className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm"
+              />
+              {licenseFile && (
+                <p className="break-all text-sm text-slate-600">
+                  Selected: {licenseFile.name}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={handleRetryLicenseUpload}
+                disabled={loading}
+                className="w-full rounded-xl bg-indigo-600 px-5 py-3.5 font-bold text-white transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
+              >
+                {loading ? "Uploading license..." : "Upload license and continue"}
+              </button>
+            </div>
+          )}
 
           {awaitingOtp && (
             <form onSubmit={handleVerifyOtp} className="mt-7 space-y-5">

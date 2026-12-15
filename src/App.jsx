@@ -10,7 +10,6 @@ import About from "./components/About";
 import GetStarted from "./components/GetStarted";
 import MyRequests from "./components/MyRequests";
 
-import WorkerRegister from "./components/WorkerRegister";
 import WorkerLogin from "./components/WorkerLogin";
 import WorkerTracking from "./components/WorkerTracking";
 
@@ -20,6 +19,7 @@ import AdminDashboard from "./components/admin/AdminDashboard";
 import AdminUsers from "./components/admin/AdminUsers";
 import AdminBookings from "./components/admin/AdminBookings";
 import AdminCustomers from "./components/admin/AdminCustomers";
+import AdminReports from "./components/admin/AdminReports";
 import { getCurrentUser } from "./lib/auth";
 
 function AccountRedirect() {
@@ -48,7 +48,10 @@ export default function App() {
         <Route path="/profile" element={<AccountRedirect />} />
       </Route>
 
-      <Route path="/worker-register" element={<WorkerRegister />} />
+      <Route
+        path="/worker-register"
+        element={<Navigate to="/register?role=worker" replace />}
+      />
       <Route path="/worker-login" element={<WorkerLogin />} />
       <Route path="/worker-tracking" element={<WorkerTracking />} />
       <Route path="/worker-dashboard" element={<Navigate to="/worker-tracking" replace />} />
@@ -62,6 +65,7 @@ export default function App() {
         <Route path="users" element={<AdminUsers />} />
         <Route path="bookings" element={<AdminBookings />} />
         <Route path="customers" element={<AdminCustomers />} />
+        <Route path="reports" element={<AdminReports />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

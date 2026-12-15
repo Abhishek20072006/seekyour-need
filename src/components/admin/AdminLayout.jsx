@@ -12,6 +12,7 @@ import {
   Users,
   UserRound,
   CreditCard,
+  Flag,
   ShieldCheck,
   Menu,
   X,
@@ -53,6 +54,12 @@ export default function AdminLayout() {
       icon: UserRound,
       end: false,
     },
+    {
+      label: "Customer reports",
+      path: "/admin/reports",
+      icon: Flag,
+      end: false,
+    },
   ];
 
   async function handleLogout() {
@@ -70,6 +77,8 @@ export default function AdminLayout() {
       ? "Bookings & payments"
       : location.pathname.startsWith("/admin/customers")
         ? "Customers"
+        : location.pathname.startsWith("/admin/reports")
+          ? "Customer reports"
         : "Dashboard";
 
   const sidebar = (

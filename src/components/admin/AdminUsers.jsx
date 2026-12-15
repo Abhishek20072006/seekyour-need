@@ -14,6 +14,7 @@ import {
 
 import {
   getAdminWorkerRecords,
+  getWorkerLicenseSignedUrl,
   setWorkerVerification,
   getCurrentUser,
 } from "../../lib/auth";
@@ -66,6 +67,8 @@ export default function AdminUsers() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState("");
+  const [licenseBusyId, setLicenseBusyId] = useState("");
+  const [licenseUrls, setLicenseUrls] = useState({});
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -224,6 +227,21 @@ export default function AdminUsers() {
       );
     } finally {
       setUpdatingId("");
+    }
+  }
+
+  async function createLicenseLink(worker) {
+    const workerId = String(worker.userId || worker.id || "");
+    setLicenseBusyId(workerId);
+    setError("");
+
+    try {
+      const url = await getWorkerLicenseSignedUrl(workerId);
+      setLicenseUrls((current) => ({ ...current, [workerId]: url }));
+    } catch (err) {
+      setError(err?.message || "Unable to open the worker license.");
+    } finally {
+      setLicenseBusyId("");
     }
   }
 
@@ -435,6 +453,37 @@ export default function AdminUsers() {
                               {new Date(worker.createdAt).toLocaleDateString()}
                             </p>
                           )}
+
+                          <div className="mt-4 flex flex-wrap items-center gap-3">
+                            {worker.hasLicense ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => createLicenseLink(worker)}
+                                  disabled={licenseBusyId === workerId}
+                                  className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 disabled:cursor-wait disabled:opacity-60"
+                                >
+                                  {licenseBusyId === workerId
+                                    ? "Preparing secure link..."
+                                    : "View labour license"}
+                                </button>
+                                {licenseUrls[workerId] && (
+                                  <a
+                                    href={licenseUrls[workerId]}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-sm font-semibold text-indigo-700 underline underline-offset-2"
+                                  >
+                                    Open license
+                                  </a>
+                                )}
+                              </>
+                            ) : (
+                              <span className="text-sm font-medium text-amber-700">
+                                Labour license not uploaded
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -442,8 +491,9 @@ export default function AdminUsers() {
                         {status !== "approved" && (
                           <button
                             type="button"
-                            disabled={isUpdating || !isAdmin}
+                            disabled={isUpdating || !isAdmin || !worker.hasLicense}
                             onClick={() => updateStatus(worker, "approved")}
+                            title={!worker.hasLicense ? "A labour license is required before approval." : undefined}
                             className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <CheckCircle2 size={16} />

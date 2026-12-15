@@ -4,6 +4,14 @@ const USERS_KEY = "seekyourneed_users";
 const CURRENT_USER_KEY = "seekyourneed_current_user";
 const REQUESTS_KEY = "seekyourneed_requests";
 const WORKER_PROFILES_KEY = "seekyourneed_worker_profiles";
+const SERVICE_REPORTS_KEY = "seekyourneed_service_reports";
+const SERVICE_REPORT_REASONS = [
+  "Safety concern",
+  "Service quality",
+  "Payment issue",
+  "Worker conduct",
+  "Other",
+];
 
 // -------------------- STORAGE HELPERS --------------------
 
@@ -124,6 +132,7 @@ function profileFromSupabaseRow(row) {
     workingHours: row.working_hours,
     workingLocations: row.working_locations,
     photo: row.photo_url || row.photo,
+    licensePath: row.worker_license_path || "",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });
@@ -453,6 +462,118 @@ export async function verifySignupOtp(email, token) {
   }
 
   return currentUser;
+}
+
+export function getWorkerLicenseFileError(file) {
+  if (!(file instanceof File)) {
+    return "Upload your labour license to continue.";
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    return "The license file must be 10 MB or smaller.";
+  }
+
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  const allowedTypes = {
+    pdf: "application/pdf",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+  };
+  const contentType = allowedTypes[extension];
+
+  if (!contentType || (file.type && file.type !== contentType)) {
+    return "Upload a PDF, JPG, or PNG license file.";
+  }
+  return "";
+}
+
+export async function uploadWorkerLicense(file) {
+  const user = getCurrentUser();
+
+  if (!user?.id || user.role !== "worker") {
+    throw new Error("Sign in with a worker account to upload your license.");
+  }
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase must be configured to securely upload a license.");
+  }
+  const fileError = getWorkerLicenseFileError(file);
+  if (fileError) throw new Error(fileError);
+
+  const extension = file.name.split(".").pop().toLowerCase();
+  const contentType = {
+    pdf: "application/pdf",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+  }[extension];
+
+  const supabase = getSupabase();
+  const path = `${user.id}/${createId()}.${extension}`;
+  const { error: uploadError } = await supabase.storage
+    .from("worker-licenses")
+    .upload(path, file, {
+      contentType,
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(`Unable to upload your license: ${uploadError.message}`, {
+      cause: uploadError,
+    });
+  }
+
+  const { error: profileError } = await supabase
+    .from("profiles")
+    .update({ worker_license_path: path, updated_at: new Date().toISOString() })
+    .eq("id", user.id)
+    .eq("role", "worker")
+    .select("id")
+    .single();
+
+  if (profileError) {
+    throw new Error(`Unable to save your license record: ${profileError.message}`, {
+      cause: profileError,
+    });
+  }
+  return path;
+}
+
+export async function getWorkerLicenseSignedUrl(workerId) {
+  assertAdmin();
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase is not configured.");
+  }
+
+  const supabase = getSupabase();
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("worker_license_path")
+    .eq("id", workerId)
+    .eq("role", "worker")
+    .maybeSingle();
+
+  if (profileError) {
+    throw new Error(`Unable to load the worker license: ${profileError.message}`, {
+      cause: profileError,
+    });
+  }
+  if (!profile?.worker_license_path) {
+    throw new Error("This worker has not uploaded a license.");
+  }
+  if (!profile.worker_license_path.startsWith(`${workerId}/`)) {
+    throw new Error("The stored license path does not belong to this worker.");
+  }
+
+  const { data, error } = await supabase.storage
+    .from("worker-licenses")
+    .createSignedUrl(profile.worker_license_path, 300);
+
+  if (error) {
+    throw new Error(`Unable to create a secure license link: ${error.message}`, {
+      cause: error,
+    });
+  }
+  return data.signedUrl;
 }
 
 export async function resendSignupOtp(email) {
@@ -858,6 +979,7 @@ export async function getAdminWorkerRecords() {
       fullName: row.full_name,
       verificationStatus: row.verification_status,
       verified: row.verification_status === "approved",
+      hasLicense: Boolean(row.worker_license_path),
     }));
   }
 
@@ -1211,12 +1333,37 @@ export async function getMyServiceRequests() {
         },
       ])
     );
+    const { data: reports, error: reportsError } = await getSupabase()
+      .from("service_reports")
+      .select("id, service_request_id, reason, description, status, created_at")
+      .in("service_request_id", requestIds);
+
+    if (reportsError) {
+      throw new Error(`Unable to load your submitted reports: ${reportsError.message}`, {
+        cause: reportsError,
+      });
+    }
+
+    const reportsByRequest = new Map(
+      (reports || []).map((report) => [
+        String(report.service_request_id),
+        {
+          id: report.id,
+          reason: report.reason,
+          description: report.description || "",
+          status: report.status,
+          createdAt: report.created_at,
+        },
+      ])
+    );
     return requests.map((request) => ({
       ...request,
       review: reviewsByRequest.get(String(request.id)) || null,
+      report: reportsByRequest.get(String(request.id)) || null,
     }));
   }
 
+  const savedReports = readStorage(SERVICE_REPORTS_KEY, []);
   return getServiceRequests()
     .filter((request) => String(request.userId) === String(user.id))
     .map((request) => {
@@ -1224,8 +1371,108 @@ export async function getMyServiceRequests() {
       const review = worker?.reviews?.find(
         (item) => String(item.serviceRequestId) === String(request.id)
       );
-      return { ...request, review: review || null };
+      const report = savedReports.find(
+        (item) =>
+          String(item.serviceRequestId) === String(request.id) &&
+          String(item.customerId) === String(user.id)
+      );
+      return { ...request, review: review || null, report: report || null };
     });
+}
+
+export async function submitServiceReport(requestId, reason, description) {
+  const user = getCurrentUser();
+  const normalizedReason = String(reason || "").trim();
+  const normalizedDescription = String(description || "").trim();
+
+  if (!user?.id || user.role !== "customer") {
+    throw new Error("Sign in with a customer account to report a request.");
+  }
+  if (!requestId) {
+    throw new Error("Choose a service request to report.");
+  }
+  if (!SERVICE_REPORT_REASONS.includes(normalizedReason)) {
+    throw new Error("Choose a valid reason for the report.");
+  }
+  if (!normalizedDescription || normalizedDescription.length > 1000) {
+    throw new Error("Enter report details (up to 1,000 characters).");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data: request, error: requestError } = await getSupabase()
+      .from("service_requests")
+      .select("id")
+      .eq("id", requestId)
+      .eq("customer_id", user.id)
+      .maybeSingle();
+
+    if (requestError) {
+      throw new Error(`Unable to verify this service request: ${requestError.message}`, {
+        cause: requestError,
+      });
+    }
+    if (!request) {
+      throw new Error("You can only report your own service requests.");
+    }
+
+    const { data, error } = await getSupabase()
+      .from("service_reports")
+      .insert({
+        service_request_id: request.id,
+        customer_id: user.id,
+        reason: normalizedReason,
+        description: normalizedDescription,
+      })
+      .select("id, service_request_id, reason, description, status, created_at")
+      .single();
+
+    if (error) {
+      if (error.code === "23505") {
+        throw new Error("A report has already been submitted for this request.", {
+          cause: error,
+        });
+      }
+      throw new Error(`Unable to submit your report: ${error.message}`, {
+        cause: error,
+      });
+    }
+    return {
+      id: data.id,
+      serviceRequestId: data.service_request_id,
+      customerId: user.id,
+      reason: data.reason,
+      description: data.description,
+      status: data.status,
+      createdAt: data.created_at,
+    };
+  }
+
+  const request = getServiceRequests().find(
+    (item) =>
+      String(item.id) === String(requestId) &&
+      String(item.userId) === String(user.id)
+  );
+  if (!request) {
+    throw new Error("You can only report your own service requests.");
+  }
+
+  const storedReports = readStorage(SERVICE_REPORTS_KEY, []);
+  const reports = Array.isArray(storedReports) ? storedReports : [];
+  if (reports.some((item) => String(item.serviceRequestId) === String(requestId))) {
+    throw new Error("A report has already been submitted for this request.");
+  }
+
+  const report = {
+    id: createId(),
+    serviceRequestId: request.id,
+    customerId: user.id,
+    reason: normalizedReason,
+    description: normalizedDescription,
+    status: "open",
+    createdAt: new Date().toISOString(),
+  };
+  writeStorage(SERVICE_REPORTS_KEY, [...reports, report]);
+  return report;
 }
 
 export async function getWorkerReviews(workerId) {
@@ -1565,6 +1812,59 @@ export async function getAdminServiceRequests() {
       new Date(right.createdAt || 0).getTime() -
       new Date(left.createdAt || 0).getTime()
   );
+}
+
+export async function getAdminServiceReports() {
+  assertAdmin();
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("service_reports")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      throw new Error(`Unable to load customer reports: ${error.message}`, {
+        cause: error,
+      });
+    }
+    return data || [];
+  }
+  const storedReports = readStorage(SERVICE_REPORTS_KEY, []);
+  return (Array.isArray(storedReports) ? storedReports : []).sort(
+    (left, right) =>
+      new Date(right.createdAt || 0).getTime() -
+      new Date(left.createdAt || 0).getTime()
+  );
+}
+
+export async function updateServiceReportStatus(reportId, status) {
+  assertAdmin();
+  if (!["reviewed", "resolved"].includes(status)) {
+    throw new Error("Choose a valid report status.");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("service_reports")
+      .update({ status })
+      .eq("id", reportId)
+      .select("*")
+      .single();
+
+    if (error) {
+      throw new Error(`Unable to update the report: ${error.message}`, {
+        cause: error,
+      });
+    }
+    return data;
+  }
+
+  const reports = readStorage(SERVICE_REPORTS_KEY, []);
+  const index = reports.findIndex((report) => String(report.id) === String(reportId));
+  if (index < 0) throw new Error("Report not found.");
+  reports[index] = { ...reports[index], status };
+  writeStorage(SERVICE_REPORTS_KEY, reports);
+  return reports[index];
 }
 
 export async function markAdminPaymentReceived(requestId) {

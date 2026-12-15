@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import {
   cancelServiceRequest,
   getMyServiceRequests,
+  submitServiceReport,
   submitWorkerReview,
 } from "../lib/auth";
 import {
@@ -17,7 +18,17 @@ import {
   RefreshCw,
   Send,
   Star,
+  Flag,
+  ChevronDown,
 } from "lucide-react";
+
+const SERVICE_REPORT_REASONS = [
+  "Safety concern",
+  "Service quality",
+  "Payment issue",
+  "Worker conduct",
+  "Other",
+];
 
 function WorkerReviewForm({ requestId, busy, onSubmit }) {
   const [rating, setRating] = useState(5);
@@ -86,12 +97,85 @@ function WorkerReviewForm({ requestId, busy, onSubmit }) {
   );
 }
 
+function ServiceReportForm({ requestId, busy, onSubmit }) {
+  const [reason, setReason] = useState(SERVICE_REPORT_REASONS[0]);
+  const [description, setDescription] = useState("");
+  const [isOpen, setIsOpen] = useState(false);
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    onSubmit(requestId, reason, description);
+  }
+
+  return (
+    <section className="rounded-xl border border-rose-100 bg-rose-50/50 p-4 sm:p-5">
+      <button
+        type="button"
+        onClick={() => setIsOpen((open) => !open)}
+        aria-expanded={isOpen}
+        className="flex w-full items-center justify-between gap-3 text-left font-bold text-gray-900"
+      >
+        <span className="flex items-center gap-2">
+          <Flag size={17} className="text-rose-600" />
+          Report a problem
+        </span>
+        <ChevronDown
+          size={18}
+          className={`shrink-0 text-gray-500 transition-transform ${isOpen ? "rotate-180" : ""}`}
+        />
+      </button>
+      {isOpen && (
+        <form onSubmit={handleSubmit} className="mt-3 border-t border-rose-100 pt-4">
+          <p className="text-sm text-gray-600">
+            Your report will be sent privately to the admin team for review.
+          </p>
+          <label className="mt-4 block text-sm font-semibold text-gray-700">
+            Reason
+            <select
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              className="mt-2 w-full rounded-xl border border-gray-200 bg-white p-3 font-normal outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100"
+            >
+              {SERVICE_REPORT_REASONS.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="mt-4 block text-sm font-semibold text-gray-700">
+            Details
+            <textarea
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              maxLength={1000}
+              rows={3}
+              required
+              className="mt-2 w-full rounded-xl border border-gray-200 bg-white p-3 font-normal outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100"
+              placeholder="Describe what happened"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={busy}
+            className="mt-3 inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-wait disabled:opacity-60"
+          >
+            <Send size={15} />
+            {busy ? "Submitting…" : "Submit report"}
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+
 export default function MyRequests() {
   const [requests, setRequests] = useState([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [reviewBusyId, setReviewBusyId] = useState("");
+  const [reportBusyId, setReportBusyId] = useState("");
 
   async function loadRequests(showLoading = false) {
     if (showLoading) setLoading(true);
@@ -157,6 +241,21 @@ export default function MyRequests() {
       setError(err.message || "Unable to submit your review.");
     } finally {
       setReviewBusyId("");
+    }
+  }
+
+  async function handleReportSubmit(requestId, reason, description) {
+    setReportBusyId(requestId);
+    setError("");
+    setNotice("");
+    try {
+      await submitServiceReport(requestId, reason, description);
+      setNotice("Your report has been sent to the admin team for review.");
+      await loadRequests(true);
+    } catch (err) {
+      setError(err.message || "Unable to submit your report.");
+    } finally {
+      setReportBusyId("");
     }
   }
 
@@ -458,6 +557,9 @@ export default function MyRequests() {
               You haven't requested a service yet. Explore available
               services and book the help you need.
             </p>
+            <p className="mx-auto mt-2 max-w-md text-sm text-gray-500">
+              The report option appears on a service request after you book a service.
+            </p>
 
             <Link
               to="/services"
@@ -519,6 +621,32 @@ export default function MyRequests() {
                   </div>
 
                   <div className="space-y-6 p-5 sm:p-6">
+                    {request.report ? (
+                      <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="flex items-center gap-2 font-bold text-gray-900">
+                            <Flag size={17} className="text-rose-600" />
+                            Report submitted
+                          </h3>
+                          <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold capitalize text-rose-700">
+                            {request.report.status || "open"}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-sm font-semibold text-gray-700">
+                          {request.report.reason}
+                        </p>
+                        <p className="mt-1 whitespace-pre-wrap text-sm text-gray-600">
+                          {request.report.description}
+                        </p>
+                      </div>
+                    ) : (
+                      <ServiceReportForm
+                        requestId={request.id}
+                        busy={reportBusyId === request.id}
+                        onSubmit={handleReportSubmit}
+                      />
+                    )}
+
                     {renderProgress(request.status || "Pending")}
 
                     {/* BOOKING INFORMATION */}
