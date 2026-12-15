@@ -1,6 +1,6 @@
 
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { Link, useNavigate } from "react-router-dom";
 
@@ -53,7 +53,7 @@ import {
   ClipboardList,
 
   RefreshCw,
-
+  ChevronDown,
 } from "lucide-react";
 
 import { getCurrentUser, getMyServiceRequests, logoutUser } from "../lib/auth";
@@ -162,6 +162,134 @@ const services = [
   },
 
 ];
+
+function SearchDropdown({ id, value, onChange, options, placeholder, label, icon: Icon }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const inputRef = useRef(null);
+  const listId = `${id}-options`;
+  const filteredOptions = options
+    .filter((option) =>
+      option.toLowerCase().includes(value.trim().toLowerCase())
+    )
+    .slice(0, 8);
+
+  function chooseOption(option) {
+    onChange(option);
+    setIsOpen(false);
+    setActiveIndex(-1);
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "ArrowDown" && filteredOptions.length > 0) {
+      event.preventDefault();
+      setIsOpen(true);
+      setActiveIndex((current) =>
+        Math.min(current + 1, filteredOptions.length - 1)
+      );
+    } else if (event.key === "ArrowUp" && filteredOptions.length > 0) {
+      event.preventDefault();
+      setIsOpen(true);
+      setActiveIndex((current) => Math.max(current - 1, 0));
+    } else if (event.key === "Enter" && isOpen && filteredOptions.length > 0) {
+      event.preventDefault();
+      chooseOption(filteredOptions[activeIndex >= 0 ? activeIndex : 0]);
+    } else if (event.key === "Escape") {
+      setIsOpen(false);
+      setActiveIndex(-1);
+    }
+  }
+
+  return (
+    <div className="relative">
+      <Icon
+        size={19}
+        aria-hidden="true"
+        className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+      />
+      <input
+        ref={inputRef}
+        id={id}
+        type="text"
+        role="combobox"
+        aria-label={label}
+        aria-autocomplete="list"
+        aria-expanded={isOpen}
+        aria-controls={listId}
+        aria-activedescendant={
+          isOpen && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined
+        }
+        autoComplete="off"
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+          setIsOpen(true);
+          setActiveIndex(-1);
+        }}
+        onFocus={() => setIsOpen(true)}
+        onBlur={() => setIsOpen(false)}
+        onKeyDown={handleKeyDown}
+        placeholder={placeholder}
+        className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-11 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+      />
+      <button
+        type="button"
+        aria-label={`Show ${label.toLowerCase()} suggestions`}
+        aria-expanded={isOpen}
+        aria-controls={listId}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          if (isOpen) {
+            setIsOpen(false);
+            inputRef.current?.blur();
+          } else {
+            setIsOpen(true);
+            inputRef.current?.focus();
+          }
+        }}
+        className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+      >
+        <ChevronDown
+          size={18}
+          className={`transition-transform ${isOpen ? "rotate-180" : ""}`}
+        />
+      </button>
+      {isOpen && (
+        <div
+          id={listId}
+          role="listbox"
+          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl"
+        >
+          {filteredOptions.length > 0 ? (
+            filteredOptions.map((option, index) => (
+              <button
+                id={`${listId}-${index}`}
+                key={option}
+                type="button"
+                role="option"
+                aria-selected={value === option}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => chooseOption(option)}
+                className={`block w-full rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 ${
+                  activeIndex === index
+                    ? "bg-blue-50 text-blue-800"
+                    : "hover:bg-slate-50"
+                }`}
+              >
+                {option}
+              </button>
+            ))
+          ) : (
+            <p className="px-3 py-2.5 text-sm text-slate-500">
+              No matching options
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 
 
@@ -856,79 +984,29 @@ const Home = () => {
 
               <div className="grid gap-3 sm:grid-cols-2">
 
-                <div className="relative">
+                <SearchDropdown
+                  id="home-service-search"
+                  value={searchTerm}
+                  onChange={setSearchTerm}
+                  options={services.map((service) => service.name)}
+                  placeholder="What service do you need?"
+                  label="Search for a service or worker"
+                  icon={Search}
+                />
 
-                  <Search
-
-                    size={19}
-
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-
-                  />
-
-                  <input
-
-                    type="text"
-
-                    value={searchTerm}
-
-                    onChange={(event) => setSearchTerm(event.target.value)}
-
-                    placeholder="What service do you need?"
-
-                    aria-label="Search for a service or worker"
-
-                    list="home-service-suggestions"
-
-                    className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-
-                  />
-                  <datalist id="home-service-suggestions">
-                    {services.map((service) => (
-                      <option key={service.name} value={service.name} />
-                    ))}
-                  </datalist>
-                </div>
-
-
-
-                <div className="relative">
-
-                  <MapPin
-
-                    size={19}
-
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-
-                  />
-
-                  <input
-
-                    type="text"
-
-                    value={location}
-
-                    onChange={(event) => {
-                      setLocation(event.target.value);
-                      setDistrict("");
-                      setLocationError("");
-                    }}
-
-                    placeholder="Your city or area"
-
-                    aria-label="Your location"
-
-                    list="home-location-suggestions"
-
-                    className="w-full rounded-xl border border-slate-200 bg-white py-3.5 pl-11 pr-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-
-                  />
-                  <datalist id="home-location-suggestions">
-                    {serviceLocationSuggestions.map((place) => (
-                      <option key={place} value={place} />
-                    ))}
-                  </datalist>
-                </div>
+                <SearchDropdown
+                  id="home-location-search"
+                  value={location}
+                  onChange={(value) => {
+                    setLocation(value);
+                    setDistrict("");
+                    setLocationError("");
+                  }}
+                  options={serviceLocationSuggestions}
+                  placeholder="Your city or area"
+                  label="Your location"
+                  icon={MapPin}
+                />
 
               </div>
 
