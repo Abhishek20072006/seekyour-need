@@ -8,6 +8,8 @@ import {
 import {
   getAdminServiceRequests,
   markAdminPaymentReceived,
+  confirmWorkerCommission,
+  markWorkerCommissionNotReceived,
 } from "../../lib/auth";
 
 const BOOKING_FILTERS = ["All", "Pending", "Accepted", "In Progress", "Completed", "Cancelled", "Rejected"];
@@ -100,6 +102,48 @@ export default function AdminBookings() {
       setNotice(`Payment recorded for ${booking.serviceName || "booking"} #${booking.id}.`);
     } catch (err) {
       setError(err.message || "Could not update payment status.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function handleConfirmCommission(booking) {
+    if (!window.confirm(
+      `Confirm that ${booking.workerName || "the worker"} paid the 5% commission of ₹${Number(booking.workerCommissionAmount || 0).toLocaleString("en-IN")} for this booking?`
+    )) return;
+
+    setBusyId(String(booking.id));
+    setError("");
+    setNotice("");
+    try {
+      const updated = await confirmWorkerCommission(booking.id);
+      setBookings((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setNotice(`Worker commission verified for ${booking.workerName || "worker"}.`);
+    } catch (err) {
+      setError(err.message || "Could not verify worker commission.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function handleRejectCommission(booking) {
+    if (!window.confirm(
+      `Mark this ${booking.workerName || "worker"} payment as not received? They will need to pay again and resubmit a reference.`
+    )) return;
+
+    setBusyId(String(booking.id));
+    setError("");
+    setNotice("");
+    try {
+      const updated = await markWorkerCommissionNotReceived(booking.id);
+      setBookings((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setNotice(`Commission payment marked not received for ${booking.workerName || "worker"}.`);
+    } catch (err) {
+      setError(err.message || "Could not reject the commission payment.");
     } finally {
       setBusyId("");
     }
@@ -233,6 +277,51 @@ export default function AdminBookings() {
                     </p>
                   </div>
                 </div>
+
+                {Number(booking.workerCommissionAmount || 0) > 0 && (
+                  <div className="mb-4 flex flex-col justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-4 sm:flex-row sm:items-center">
+                    <div>
+                      <p className="text-xs font-bold uppercase text-indigo-700">
+                        5% worker commission
+                      </p>
+                      <p className="mt-1 font-bold text-slate-900">
+                        ₹{Number(booking.workerCommissionAmount).toLocaleString("en-IN")} ·{" "}
+                        {booking.commissionStatus}
+                      </p>
+                      {booking.commissionPaymentReference && (
+                        <p className="mt-1 break-all text-xs text-slate-600">
+                          Reference: {booking.commissionPaymentReference}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {["Pending", "Submitted", "Rejected"].includes(booking.commissionStatus) && (
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmCommission(booking)}
+                          disabled={busy}
+                          className="shrink-0 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                        >
+                          {busy
+                            ? "Verifying…"
+                            : booking.commissionStatus === "Rejected"
+                              ? "Confirm received now"
+                              : "Confirm commission received"}
+                        </button>
+                      )}
+                      {booking.commissionStatus === "Submitted" && (
+                        <button
+                          type="button"
+                          onClick={() => handleRejectCommission(booking)}
+                          disabled={busy}
+                          className="shrink-0 rounded-lg border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+                        >
+                          Mark payment not received
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {status === "Completed" && paymentStatus === "Pending" && (
                   <div className="flex flex-col justify-between gap-3 rounded-xl bg-amber-50 p-4 sm:flex-row sm:items-center">

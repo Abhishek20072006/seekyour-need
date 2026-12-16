@@ -12,6 +12,7 @@ import {
   Users,
   UserRound,
   CreditCard,
+  IndianRupee,
   Flag,
   ShieldCheck,
   Menu,
@@ -49,13 +50,19 @@ export default function AdminLayout() {
       end: false,
     },
     {
+      label: "Commission analysis",
+      path: "/admin/commissions",
+      icon: IndianRupee,
+      end: false,
+    },
+    {
       label: "Customers",
       path: "/admin/customers",
       icon: UserRound,
       end: false,
     },
     {
-      label: "Customer reports",
+      label: "Service reports",
       path: "/admin/reports",
       icon: Flag,
       end: false,
@@ -75,10 +82,12 @@ export default function AdminLayout() {
     ? "Worker applications"
     : location.pathname.startsWith("/admin/bookings")
       ? "Bookings & payments"
+      : location.pathname.startsWith("/admin/commissions")
+        ? "Commission analysis"
       : location.pathname.startsWith("/admin/customers")
         ? "Customers"
         : location.pathname.startsWith("/admin/reports")
-          ? "Customer reports"
+          ? "Service reports"
         : "Dashboard";
 
   const sidebar = (

@@ -59,7 +59,11 @@ export default function Register() {
   const [licenseFile, setLicenseFile] = useState(null);
 
   function handleChange(e) {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setForm((previous) => ({
+      ...previous,
+      [name]: name === "phone" ? value.replace(/\D/g, "").slice(0, 10) : value,
+    }));
   }
 
   function handleLicenseChange(event) {
@@ -99,16 +103,22 @@ export default function Register() {
       return;
     }
 
-    if (form.password.length < 6) {
-      setError("Password must contain at least 6 characters.");
+    if (
+      form.password.length < 6 ||
+      !/[a-z]/.test(form.password) ||
+      !/[A-Z]/.test(form.password) ||
+      !/[^A-Za-z0-9]/.test(form.password)
+    ) {
+      setError(
+        "Password must have at least 6 characters, one uppercase letter, one lowercase letter, and one special character."
+      );
       return;
     }
 
     if (
-      !/^[0-9+\-\s()]{7,20}$/.test(form.phone.trim()) ||
-      !/\d/.test(form.phone)
+      !/^\d{10}$/.test(form.phone.trim())
     ) {
-      setError("Please enter a valid phone number.");
+      setError("Phone number must contain exactly 10 digits.");
       return;
     }
 
@@ -918,6 +928,14 @@ export default function Register() {
 
                 autoComplete="tel"
 
+                inputMode="numeric"
+
+                minLength={10}
+
+                maxLength={10}
+
+                pattern="[0-9]{10}"
+
                 required
 
               />
@@ -1075,6 +1093,8 @@ export default function Register() {
                 autoComplete="new-password"
 
                 minLength={6}
+
+                title="At least 6 characters with one uppercase letter, one lowercase letter, and one special character"
 
                 required
 

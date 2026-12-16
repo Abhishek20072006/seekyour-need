@@ -5,11 +5,20 @@ const CURRENT_USER_KEY = "seekyourneed_current_user";
 const REQUESTS_KEY = "seekyourneed_requests";
 const WORKER_PROFILES_KEY = "seekyourneed_worker_profiles";
 const SERVICE_REPORTS_KEY = "seekyourneed_service_reports";
+const WORKER_REPORTS_KEY = "seekyourneed_worker_service_reports";
+const COMMISSION_PAYMENT_SETTINGS_KEY = "seekyourneed_commission_payment_settings";
 const SERVICE_REPORT_REASONS = [
   "Safety concern",
   "Service quality",
   "Payment issue",
   "Worker conduct",
+  "Other",
+];
+const WORKER_REPORT_REASONS = [
+  "Payment issue",
+  "Customer conduct",
+  "Safety concern",
+  "Service quality",
   "Other",
 ];
 
@@ -204,6 +213,11 @@ function serviceRequestFromRow(row) {
     paymentType: row.payment_method || "",
     estimatedPrice: Number(row.estimated_price || 0),
     paymentStatus: row.payment_status,
+    workerCommissionAmount: Number(row.worker_commission_amount || 0),
+    commissionStatus: row.commission_status || "Not Due",
+    commissionPaymentMethod: row.commission_payment_method || "",
+    commissionPaymentReference: row.commission_payment_reference || "",
+    commissionPaidAt: row.commission_paid_at || "",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -1475,6 +1489,145 @@ export async function submitServiceReport(requestId, reason, description) {
   return report;
 }
 
+export async function getWorkerServiceReports(workerId) {
+  const user = getCurrentUser();
+  const id = workerId || user?.id;
+
+  if (!user?.id || user.role !== "worker" || String(id) !== String(user.id)) {
+    throw new Error("Sign in with a worker account to view worker reports.");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("worker_service_reports")
+      .select("*")
+      .eq("worker_id", id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      throw new Error(`Unable to load your reports: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return (data || []).map((report) => ({
+      ...report,
+      serviceRequestId: report.service_request_id,
+      workerId: report.worker_id,
+      createdAt: report.created_at,
+      reporterRole: "worker",
+    }));
+  }
+
+  return readStorage(WORKER_REPORTS_KEY, [])
+    .filter((report) => String(report.workerId) === String(id))
+    .sort(
+      (left, right) =>
+        new Date(right.createdAt || 0).getTime() -
+        new Date(left.createdAt || 0).getTime()
+    );
+}
+
+export async function submitWorkerServiceReport(requestId, reason, description) {
+  const user = getCurrentUser();
+  const normalizedReason = String(reason || "").trim();
+  const normalizedDescription = String(description || "").trim();
+
+  if (!user?.id || user.role !== "worker") {
+    throw new Error("Sign in with a worker account to submit a report.");
+  }
+  if (!requestId) {
+    throw new Error("Choose a booking to report.");
+  }
+  if (!WORKER_REPORT_REASONS.includes(normalizedReason)) {
+    throw new Error("Choose a valid reason for the report.");
+  }
+  if (!normalizedDescription || normalizedDescription.length > 1000) {
+    throw new Error("Enter report details (up to 1,000 characters).");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data: request, error: requestError } = await getSupabase()
+      .from("service_requests")
+      .select("id")
+      .eq("id", requestId)
+      .eq("worker_id", user.id)
+      .maybeSingle();
+
+    if (requestError) {
+      throw new Error(`Unable to verify this booking: ${requestError.message}`, {
+        cause: requestError,
+      });
+    }
+    if (!request) {
+      throw new Error("You can only report a booking assigned to you.");
+    }
+
+    const { data, error } = await getSupabase()
+      .from("worker_service_reports")
+      .insert({
+        service_request_id: request.id,
+        worker_id: user.id,
+        reason: normalizedReason,
+        description: normalizedDescription,
+      })
+      .select("*")
+      .single();
+
+    if (error) {
+      if (error.code === "23505") {
+        throw new Error("You have already submitted a report for this booking.", {
+          cause: error,
+        });
+      }
+      throw new Error(`Unable to submit your report: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return {
+      ...data,
+      serviceRequestId: data.service_request_id,
+      workerId: data.worker_id,
+      createdAt: data.created_at,
+      reporterRole: "worker",
+    };
+  }
+
+  const request = getServiceRequests().find(
+    (item) =>
+      String(item.id) === String(requestId) &&
+      String(item.workerId || item.workerUserId) === String(user.id)
+  );
+  if (!request) {
+    throw new Error("You can only report a booking assigned to you.");
+  }
+
+  const reports = readStorage(WORKER_REPORTS_KEY, []);
+  if (
+    reports.some(
+      (report) =>
+        String(report.serviceRequestId) === String(requestId) &&
+        String(report.workerId) === String(user.id)
+    )
+  ) {
+    throw new Error("You have already submitted a report for this booking.");
+  }
+
+  const report = {
+    id: createId(),
+    serviceRequestId: requestId,
+    workerId: user.id,
+    reason: normalizedReason,
+    description: normalizedDescription,
+    status: "open",
+    reporterRole: "worker",
+    createdAt: new Date().toISOString(),
+  };
+  writeStorage(WORKER_REPORTS_KEY, [...reports, report]);
+  return report;
+}
+
 export async function getWorkerReviews(workerId) {
   if (!workerId) return [];
   if (isSupabaseConfigured) {
@@ -1567,6 +1720,25 @@ export async function updateRequestStatus(requestId, status) {
       throw new Error("Please log in before updating a booking.");
     }
 
+    if (status === "Accepted") {
+      const { data: unpaidCommissions, error: commissionError } = await getSupabase()
+        .from("service_requests")
+        .select("id")
+        .eq("worker_id", user.id)
+        .in("commission_status", ["Pending", "Submitted", "Rejected"])
+        .limit(1);
+
+      if (commissionError) {
+        throw new Error(`Unable to verify commission payment: ${commissionError.message}`);
+      }
+
+      if (unpaidCommissions?.length) {
+        throw new Error(
+          "Pay your pending 5% commission to the admin and wait for confirmation before accepting another job."
+        );
+      }
+    }
+
     const { data, error } = await getSupabase()
       .from("service_requests")
       .update({ status })
@@ -1583,6 +1755,7 @@ export async function updateRequestStatus(requestId, status) {
     return serviceRequestFromRow(data);
   }
 
+  const user = getCurrentUser();
   const requests = getServiceRequests();
 
   const index = requests.findIndex(
@@ -1598,6 +1771,20 @@ export async function updateRequestStatus(requestId, status) {
     status,
     updatedAt: new Date().toISOString(),
   };
+
+  if (status === "Accepted") {
+    const hasPendingCommission = requests.some(
+      (request) =>
+        String(request.workerId || request.workerUserId) === String(user.id) &&
+        ["Pending", "Submitted", "Rejected"].includes(request.commissionStatus)
+    );
+
+    if (hasPendingCommission) {
+      throw new Error(
+        "Pay your pending 5% commission to the admin and wait for confirmation before accepting another job."
+      );
+    }
+  }
 
   requests[index] = updated;
   writeStorage(REQUESTS_KEY, requests);
@@ -1653,9 +1840,179 @@ export async function markRequestPaymentReceived(requestId) {
   const updated = {
     ...requests[index],
     paymentStatus: "Paid",
+    workerCommissionAmount: Number((Number(requests[index].estimatedPrice || 0) * 0.05).toFixed(2)),
+    commissionStatus: "Pending",
     updatedAt: new Date().toISOString(),
   };
 
+  requests[index] = updated;
+  writeStorage(REQUESTS_KEY, requests);
+  return updated;
+}
+
+const EMPTY_COMMISSION_PAYMENT_SETTINGS = {
+  upiId: "",
+  upiAccountName: "",
+  bankName: "",
+  bankAccountName: "",
+  bankAccountNumber: "",
+  bankIfsc: "",
+};
+
+function commissionPaymentSettingsFromRow(row = {}) {
+  return {
+    upiId: row.upi_id || "",
+    upiAccountName: row.upi_account_name || "",
+    bankName: row.bank_name || "",
+    bankAccountName: row.bank_account_name || "",
+    bankAccountNumber: row.bank_account_number || "",
+    bankIfsc: row.bank_ifsc || "",
+  };
+}
+
+export async function getCommissionPaymentSettings() {
+  if (!getCurrentUser()?.id) {
+    throw new Error("Please log in to view commission payment details.");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("commission_payment_settings")
+      .select("upi_id, upi_account_name, bank_name, bank_account_name, bank_account_number, bank_ifsc")
+      .eq("id", true)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Unable to load commission payment details: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return data
+      ? commissionPaymentSettingsFromRow(data)
+      : { ...EMPTY_COMMISSION_PAYMENT_SETTINGS };
+  }
+
+  return {
+    ...EMPTY_COMMISSION_PAYMENT_SETTINGS,
+    ...(readStorage(COMMISSION_PAYMENT_SETTINGS_KEY, {}) || {}),
+  };
+}
+
+export async function saveCommissionPaymentSettings(settings = {}) {
+  assertAdmin();
+  const normalized = Object.fromEntries(
+    Object.entries(EMPTY_COMMISSION_PAYMENT_SETTINGS).map(([key]) => [
+      key,
+      String(settings[key] || "").trim(),
+    ])
+  );
+  const hasUpi = normalized.upiId && normalized.upiAccountName;
+  const hasBank =
+    normalized.bankName &&
+    normalized.bankAccountName &&
+    normalized.bankAccountNumber &&
+    normalized.bankIfsc;
+
+  if (!hasUpi && !hasBank) {
+    throw new Error("Provide complete UPI details, complete bank details, or both.");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("commission_payment_settings")
+      .upsert(
+        {
+          id: true,
+          upi_id: normalized.upiId,
+          upi_account_name: normalized.upiAccountName,
+          bank_name: normalized.bankName,
+          bank_account_name: normalized.bankAccountName,
+          bank_account_number: normalized.bankAccountNumber,
+          bank_ifsc: normalized.bankIfsc,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id" }
+      )
+      .select("upi_id, upi_account_name, bank_name, bank_account_name, bank_account_number, bank_ifsc")
+      .single();
+
+    if (error) {
+      throw new Error(`Unable to save commission payment details: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return commissionPaymentSettingsFromRow(data);
+  }
+
+  writeStorage(COMMISSION_PAYMENT_SETTINGS_KEY, normalized);
+  return normalized;
+}
+
+export async function submitWorkerCommission(
+  requestId,
+  paymentMethod,
+  paymentReference = ""
+) {
+  const user = getCurrentUser();
+
+  if (!user?.id || user.role !== "worker") {
+    throw new Error("Only workers can submit a commission payment.");
+  }
+
+  const reference = String(paymentReference || "").trim();
+  const normalizedMethod = String(paymentMethod || "").trim();
+  if (!["UPI", "Bank Transfer"].includes(normalizedMethod)) {
+    throw new Error("Choose UPI or bank transfer as the commission payment method.");
+  }
+  if (!reference) {
+    throw new Error("Enter the UPI transaction or payment reference.");
+  }
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase().rpc(
+      "submit_worker_commission",
+      {
+        request_id: requestId,
+        payment_method: normalizedMethod,
+        payment_reference: reference,
+      }
+    );
+
+    if (error) {
+      throw new Error(`Unable to submit commission payment: ${error.message}`);
+    }
+
+    const updatedRequest = Array.isArray(data) ? data[0] : data;
+    if (!updatedRequest) {
+      throw new Error("Commission submission returned no updated booking.");
+    }
+    return serviceRequestFromRow(updatedRequest);
+  }
+
+  const requests = getServiceRequests();
+  const index = requests.findIndex(
+    (request) =>
+      String(request.id) === String(requestId) &&
+      String(request.workerId || request.workerUserId) === String(user.id)
+  );
+
+  if (index < 0) {
+    throw new Error("Commission booking not found.");
+  }
+
+  if (!["Pending", "Rejected"].includes(requests[index].commissionStatus)) {
+    throw new Error("This commission is not awaiting payment.");
+  }
+
+  const updated = {
+    ...requests[index],
+    commissionStatus: "Submitted",
+    commissionPaymentMethod: normalizedMethod,
+    commissionPaymentReference: reference,
+    updatedAt: new Date().toISOString(),
+  };
   requests[index] = updated;
   writeStorage(REQUESTS_KEY, requests);
   return updated;
@@ -1817,35 +2174,77 @@ export async function getAdminServiceRequests() {
 export async function getAdminServiceReports() {
   assertAdmin();
   if (isSupabaseConfigured) {
-    const { data, error } = await getSupabase()
-      .from("service_reports")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const [customerResult, workerResult] = await Promise.all([
+      getSupabase()
+        .from("service_reports")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      getSupabase()
+        .from("worker_service_reports")
+        .select("*")
+        .order("created_at", { ascending: false }),
+    ]);
 
-    if (error) {
-      throw new Error(`Unable to load customer reports: ${error.message}`, {
-        cause: error,
+    if (customerResult.error) {
+      throw new Error(`Unable to load customer reports: ${customerResult.error.message}`, {
+        cause: customerResult.error,
       });
     }
-    return data || [];
+    if (workerResult.error) {
+      throw new Error(`Unable to load worker reports: ${workerResult.error.message}`, {
+        cause: workerResult.error,
+      });
+    }
+
+    return [
+      ...(customerResult.data || []).map((report) => ({
+        ...report,
+        reporterRole: "customer",
+        reporterId: report.customer_id,
+      })),
+      ...(workerResult.data || []).map((report) => ({
+        ...report,
+        reporterRole: "worker",
+        reporterId: report.worker_id,
+      })),
+    ].sort(
+      (left, right) =>
+        new Date(right.created_at || 0).getTime() -
+        new Date(left.created_at || 0).getTime()
+    );
   }
-  const storedReports = readStorage(SERVICE_REPORTS_KEY, []);
-  return (Array.isArray(storedReports) ? storedReports : []).sort(
+  const customerReports = readStorage(SERVICE_REPORTS_KEY, []).map((report) => ({
+    ...report,
+    reporterRole: "customer",
+    reporterId: report.customerId,
+  }));
+  const workerReports = readStorage(WORKER_REPORTS_KEY, []).map((report) => ({
+    ...report,
+    reporterRole: "worker",
+    reporterId: report.workerId,
+  }));
+  return [...customerReports, ...workerReports].sort(
     (left, right) =>
       new Date(right.createdAt || 0).getTime() -
       new Date(left.createdAt || 0).getTime()
   );
 }
 
-export async function updateServiceReportStatus(reportId, status) {
+export async function updateServiceReportStatus(
+  reportId,
+  status,
+  reporterRole = "customer"
+) {
   assertAdmin();
   if (!["reviewed", "resolved"].includes(status)) {
     throw new Error("Choose a valid report status.");
   }
+  const table =
+    reporterRole === "worker" ? "worker_service_reports" : "service_reports";
 
   if (isSupabaseConfigured) {
     const { data, error } = await getSupabase()
-      .from("service_reports")
+      .from(table)
       .update({ status })
       .eq("id", reportId)
       .select("*")
@@ -1856,15 +2255,17 @@ export async function updateServiceReportStatus(reportId, status) {
         cause: error,
       });
     }
-    return data;
+    return { ...data, reporterRole };
   }
 
-  const reports = readStorage(SERVICE_REPORTS_KEY, []);
+  const storageKey =
+    reporterRole === "worker" ? WORKER_REPORTS_KEY : SERVICE_REPORTS_KEY;
+  const reports = readStorage(storageKey, []);
   const index = reports.findIndex((report) => String(report.id) === String(reportId));
   if (index < 0) throw new Error("Report not found.");
   reports[index] = { ...reports[index], status };
-  writeStorage(SERVICE_REPORTS_KEY, reports);
-  return reports[index];
+  writeStorage(storageKey, reports);
+  return { ...reports[index], reporterRole };
 }
 
 export async function markAdminPaymentReceived(requestId) {
@@ -1896,6 +2297,84 @@ export async function markAdminPaymentReceived(requestId) {
   const updated = {
     ...requests[index],
     paymentStatus: "Paid",
+    updatedAt: new Date().toISOString(),
+  };
+  requests[index] = updated;
+  writeStorage(REQUESTS_KEY, requests);
+  return updated;
+}
+
+export async function confirmWorkerCommission(requestId) {
+  assertAdmin();
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase().rpc(
+      "confirm_worker_commission",
+      { request_id: requestId }
+    );
+    if (error) {
+      throw new Error(`Unable to confirm worker commission: ${error.message}`);
+    }
+    const updatedRequest = Array.isArray(data) ? data[0] : data;
+    if (!updatedRequest) {
+      throw new Error("Commission confirmation returned no booking.");
+    }
+    return serviceRequestFromRow(updatedRequest);
+  }
+
+  const requests = getServiceRequests();
+  const index = requests.findIndex(
+    (request) => String(request.id) === String(requestId)
+  );
+  if (index < 0) throw new Error("Booking not found.");
+  if (requests[index].commissionStatus === "Paid") {
+    return requests[index];
+  }
+  if (!["Pending", "Submitted", "Rejected"].includes(requests[index].commissionStatus)) {
+    throw new Error("This worker commission is not awaiting admin confirmation.");
+  }
+
+  const updated = {
+    ...requests[index],
+    commissionStatus: "Paid",
+    commissionPaidAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  requests[index] = updated;
+  writeStorage(REQUESTS_KEY, requests);
+  return updated;
+}
+
+export async function markWorkerCommissionNotReceived(requestId) {
+  assertAdmin();
+
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase().rpc(
+      "admin_reject_worker_commission",
+      { request_id: requestId }
+    );
+    if (error) {
+      throw new Error(`Unable to mark commission payment as not received: ${error.message}`);
+    }
+    const updatedRequest = Array.isArray(data) ? data[0] : data;
+    if (!updatedRequest) {
+      throw new Error("Commission rejection returned no booking.");
+    }
+    return serviceRequestFromRow(updatedRequest);
+  }
+
+  const requests = getServiceRequests();
+  const index = requests.findIndex(
+    (request) => String(request.id) === String(requestId)
+  );
+  if (index < 0) throw new Error("Booking not found.");
+  if (requests[index].commissionStatus !== "Submitted") {
+    throw new Error("Only submitted commission payments can be marked not received.");
+  }
+
+  const updated = {
+    ...requests[index],
+    commissionStatus: "Rejected",
     updatedAt: new Date().toISOString(),
   };
   requests[index] = updated;

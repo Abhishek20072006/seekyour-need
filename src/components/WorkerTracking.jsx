@@ -53,8 +53,8 @@ import {
   Settings,
 
   AlertCircle,
-
   RefreshCw,
+  Flag,
   ShieldCheck,
 
 } from "lucide-react";
@@ -73,8 +73,11 @@ import {
   getWorkerReviews,
   updateRequestStatus,
   markRequestPaymentReceived,
+  submitWorkerCommission,
+  getCommissionPaymentSettings,
   uploadWorkerLicense,
 } from "../lib/auth";
+import WorkerReports from "./WorkerReports";
 
 
 
@@ -362,6 +365,11 @@ export default function WorkerTracking() {
   const [error, setError] = useState("");
 
   const [busyId, setBusyId] = useState("");
+  const [commissionJob, setCommissionJob] = useState(null);
+  const [commissionReference, setCommissionReference] = useState("");
+  const [commissionPaymentSettings, setCommissionPaymentSettings] = useState(null);
+  const [commissionPaymentMethod, setCommissionPaymentMethod] = useState("UPI");
+  const [commissionDetailsLoading, setCommissionDetailsLoading] = useState(false);
 
   const [historySearch, setHistorySearch] = useState("");
 
@@ -776,7 +784,6 @@ await saveProfileData({
 
 
 async function changeJobStatus(job, status) {
-
     setNotice("");
 
     setError("");
@@ -806,9 +813,15 @@ const updated = await updateRequestStatus(job.id, status);
       showNotice(`Booking status updated to ${status}.`);
 
     } catch (err) {
-
-      setError(err.message || "Could not update booking status.");
-
+      const message = err.message || "Could not update booking status.";
+      if (status === "Accepted" && message.toLowerCase().includes("commission")) {
+        window.alert(
+          "Pay your pending 5% commission to the admin and wait for confirmation before accepting another job."
+        );
+        setError("");
+      } else {
+        setError(message);
+      }
     } finally {
       setBusyId("");
     }
@@ -826,16 +839,68 @@ async function confirmPaymentReceived(job) {
           item.id === job.id ? { ...item, ...updated } : item
         )
       );
-      showNotice("Payment marked as received.");
+      await openCommissionModal(updated);
+      showNotice("Payment marked as received. Please submit the 5% commission.");
     } catch (err) {
       setError(err.message || "Could not update payment status.");
     } finally {
       setBusyId("");
     }
+  }
 
-  }
+  async function openCommissionModal(job) {
+    setCommissionJob(job);
+    setCommissionReference(
+      job.commissionStatus === "Rejected"
+        ? ""
+        : job.commissionPaymentReference || ""
+    );
+    setCommissionPaymentSettings(null);
+    setCommissionDetailsLoading(true);
+    setError("");
 
+    try {
+      const settings = await getCommissionPaymentSettings();
+      setCommissionPaymentSettings(settings);
+      setCommissionPaymentMethod(
+        job.commissionPaymentMethod ||
+          (settings.upiId && settings.upiAccountName ? "UPI" : "Bank Transfer")
+      );
+    } catch (err) {
+      setError(err.message || "Unable to load admin payment details.");
+    } finally {
+      setCommissionDetailsLoading(false);
+    }
+  }
 
+  async function submitCommissionPayment(event) {
+    event.preventDefault();
+    if (!commissionJob) return;
+
+    setBusyId(commissionJob.id);
+    setError("");
+    setNotice("");
+    try {
+      const updated = await submitWorkerCommission(
+        commissionJob.id,
+        commissionPaymentMethod,
+        commissionReference
+      );
+      setJobs((previous) =>
+        previous.map((item) =>
+          item.id === commissionJob.id ? { ...item, ...updated } : item
+        )
+      );
+      setCommissionJob(updated);
+      showNotice(
+        "Commission payment submitted. It will start a new job after admin verification."
+      );
+    } catch (err) {
+      setError(err.message || "Could not submit commission payment.");
+    } finally {
+      setBusyId("");
+    }
+  }
 
   function logout() {
 
@@ -976,6 +1041,8 @@ async function confirmPaymentReceived(job) {
 
     { label: "Ratings & Reviews", icon: Star },
 
+    { label: "Reports", icon: Flag },
+
     { label: "Earnings & Payments", icon: Wallet },
 
   ];
@@ -1085,10 +1152,14 @@ async function confirmPaymentReceived(job) {
             <span>
               Payment: {job.paymentMethod || job.paymentType || "Not specified"} ·{" "}
               {job.paymentStatus || "Pending"}
+              {job.commissionStatus &&
+                job.commissionStatus !== "Not Due" &&
+                ` · Commission ${job.commissionStatus}`}
             </span>
           </div>
-          {job.status === "Completed" &&
-            (job.paymentStatus || "Pending") === "Pending" && (
+          <div className="flex flex-wrap gap-2">
+            {job.status === "Completed" &&
+              (job.paymentStatus || "Pending") === "Pending" && (
               <ActionButton
                 disabled={busy}
                 onClick={() => confirmPaymentReceived(job)}
@@ -1098,6 +1169,21 @@ async function confirmPaymentReceived(job) {
                 Mark Payment Received
               </ActionButton>
             )}
+            {["Pending", "Submitted", "Rejected"].includes(job.commissionStatus) && (
+              <ActionButton
+                disabled={busy}
+                onClick={() => openCommissionModal(job)}
+                color="blue"
+                icon={IndianRupee}
+              >
+                {job.commissionStatus === "Submitted"
+                  ? "View Commission Status"
+                  : job.commissionStatus === "Rejected"
+                    ? `Resubmit ${currency(job.workerCommissionAmount)} Commission`
+                    : `Pay ${currency(job.workerCommissionAmount)} Commission`}
+              </ActionButton>
+            )}
+          </div>
         </div>
 
 
@@ -2232,7 +2318,11 @@ async function confirmPaymentReceived(job) {
 
 
 
-          {activePage === "Earnings & Payments" && (
+{activePage === "Reports" && (
+  <WorkerReports workerId={user.id} jobs={jobs} />
+)}
+
+{activePage === "Earnings & Payments" && (
 
             <section>
 
@@ -2464,6 +2554,164 @@ async function confirmPaymentReceived(job) {
 
       </div>
 
+  {commissionJob && (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="commission-title"
+    >
+      <form
+        onSubmit={submitCommissionPayment}
+        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+      >
+        <h2 id="commission-title" className="text-xl font-bold text-slate-900">
+          Pay 5% admin commission
+        </h2>
+        <p className="mt-2 text-sm text-slate-600">
+          Booking amount: {currency(commissionJob.estimatedPrice)}
+        </p>
+        <p className="mt-1 text-lg font-bold text-indigo-700">
+          Commission due: {currency(commissionJob.workerCommissionAmount)}
+        </p>
+
+        {commissionJob.commissionStatus === "Submitted" ? (
+          <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            {commissionJob.commissionPaymentMethod || "Payment"} submitted
+            {commissionJob.commissionPaymentReference
+              ? ` · Reference: ${commissionJob.commissionPaymentReference}`
+              : ""}. Waiting for admin verification.
+            You cannot accept another job until it is verified.
+          </div>
+        ) : (
+          <>
+            <p className="mt-4 text-sm text-slate-600">
+              {commissionJob.commissionStatus === "Rejected"
+                ? "The admin marked the previous transfer as not received. Check the payment details, complete the transfer, and submit its new reference."
+                : "Select a payment method, pay the admin using the details shown, then submit your transaction reference."}
+            </p>
+            <label className="mt-4 block text-sm font-semibold text-slate-700">
+              Payment method
+              <select
+                value={commissionPaymentMethod}
+                onChange={(event) => setCommissionPaymentMethod(event.target.value)}
+                className={inputClass + " mt-2"}
+                disabled={commissionDetailsLoading}
+              >
+                <option
+                  value="UPI"
+                  disabled={
+                    !commissionPaymentSettings?.upiId ||
+                    !commissionPaymentSettings?.upiAccountName
+                  }
+                >
+                  UPI
+                </option>
+                <option
+                  value="Bank Transfer"
+                  disabled={
+                    !commissionPaymentSettings?.bankName ||
+                    !commissionPaymentSettings?.bankAccountName ||
+                    !commissionPaymentSettings?.bankAccountNumber ||
+                    !commissionPaymentSettings?.bankIfsc
+                  }
+                >
+                  Bank transfer
+                </option>
+              </select>
+            </label>
+
+            {commissionDetailsLoading ? (
+              <p className="mt-3 text-sm text-slate-500">Loading admin payment details…</p>
+            ) : commissionPaymentMethod === "UPI" &&
+              commissionPaymentSettings?.upiId &&
+              commissionPaymentSettings?.upiAccountName ? (
+              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                <p className="font-semibold text-slate-800">
+                  Account name: {commissionPaymentSettings.upiAccountName}
+                </p>
+                <p className="mt-1 break-all text-slate-600">
+                  UPI ID: {commissionPaymentSettings.upiId}
+                </p>
+              </div>
+            ) : commissionPaymentMethod === "Bank Transfer" &&
+              commissionPaymentSettings?.bankName &&
+              commissionPaymentSettings?.bankAccountName &&
+              commissionPaymentSettings?.bankAccountNumber &&
+              commissionPaymentSettings?.bankIfsc ? (
+              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                <p className="font-semibold text-slate-800">
+                  {commissionPaymentSettings.bankName}
+                </p>
+                <p className="mt-1 text-slate-600">
+                  Account name: {commissionPaymentSettings.bankAccountName}
+                </p>
+                <p className="text-slate-600">
+                  Account number: {commissionPaymentSettings.bankAccountNumber}
+                </p>
+                <p className="text-slate-600">
+                  IFSC: {commissionPaymentSettings.bankIfsc}
+                </p>
+              </div>
+            ) : (
+              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                Admin has not configured this payment method yet. Please contact the admin.
+              </p>
+            )}
+
+            <label className="mt-4 block text-sm font-semibold text-slate-700">
+              {commissionPaymentMethod === "UPI"
+                ? "UPI transaction ID / reference"
+                : "Bank transfer reference / UTR"}
+              <input
+                value={commissionReference}
+                onChange={(event) => setCommissionReference(event.target.value)}
+                className={inputClass + " mt-2"}
+                placeholder="Enter your payment reference"
+                required
+              />
+            </label>
+          </>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-3 text-sm font-medium text-red-700">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => setCommissionJob(null)}
+            className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700"
+          >
+            Close
+          </button>
+          {commissionJob.commissionStatus !== "Submitted" && (
+            <button
+              type="submit"
+              disabled={
+                busyId === commissionJob.id ||
+                commissionDetailsLoading ||
+                (commissionPaymentMethod === "UPI"
+                  ? !commissionPaymentSettings?.upiId ||
+                    !commissionPaymentSettings?.upiAccountName
+                  : !commissionPaymentSettings?.bankName ||
+                    !commissionPaymentSettings?.bankAccountName ||
+                    !commissionPaymentSettings?.bankAccountNumber ||
+                    !commissionPaymentSettings?.bankIfsc)
+              }
+              className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {busyId === commissionJob.id ? "Submitting…" : "Submit payment"}
+            </button>
+          )}
+        </div>
+      </form>
+    </div>
+  )}
+
     </div>
 
   );
@@ -2505,6 +2753,8 @@ function ActionButton({ children, onClick, disabled, color, icon: Icon }) {
   const colors = {
 
     green: "bg-emerald-600 hover:bg-emerald-700 text-white",
+
+  blue: "bg-indigo-600 hover:bg-indigo-700 text-white",
 
     red: "border border-red-200 text-red-700 hover:bg-red-50",
 

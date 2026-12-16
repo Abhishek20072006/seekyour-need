@@ -18,6 +18,7 @@ import AdminLayout from "./components/admin/AdminLayout";
 import AdminDashboard from "./components/admin/AdminDashboard";
 import AdminUsers from "./components/admin/AdminUsers";
 import AdminBookings from "./components/admin/AdminBookings";
+import AdminCommissions from "./components/admin/AdminCommissions";
 import AdminCustomers from "./components/admin/AdminCustomers";
 import AdminReports from "./components/admin/AdminReports";
 import { getCurrentUser } from "./lib/auth";
@@ -64,6 +65,7 @@ export default function App() {
         <Route index element={<AdminDashboard />} />
         <Route path="users" element={<AdminUsers />} />
         <Route path="bookings" element={<AdminBookings />} />
+        <Route path="commissions" element={<AdminCommissions />} />
         <Route path="customers" element={<AdminCustomers />} />
         <Route path="reports" element={<AdminReports />} />
       </Route>

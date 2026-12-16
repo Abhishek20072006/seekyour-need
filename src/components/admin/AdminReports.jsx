@@ -33,7 +33,7 @@ export default function AdminReports() {
     try {
       setReports(await getAdminServiceReports());
     } catch (err) {
-      setError(err?.message || "Unable to load customer reports.");
+      setError(err?.message || "Unable to load service reports.");
     } finally {
       setLoading(false);
     }
@@ -47,7 +47,7 @@ export default function AdminReports() {
         if (isMounted) setReports(result);
       })
       .catch((err) => {
-        if (isMounted) setError(err?.message || "Unable to load customer reports.");
+        if (isMounted) setError(err?.message || "Unable to load service reports.");
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -64,7 +64,11 @@ export default function AdminReports() {
     setNotice("");
 
     try {
-      const updated = await updateServiceReportStatus(report.id, status);
+      const updated = await updateServiceReportStatus(
+        report.id,
+        status,
+        report.reporterRole
+      );
       setReports((current) =>
         current.map((item) => (item.id === updated.id ? updated : item))
       );
@@ -81,10 +85,10 @@ export default function AdminReports() {
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">
-            Customer reports
+            Service reports
           </h2>
           <p className="mt-2 text-sm text-slate-600">
-            Review reports customers submitted about their service requests.
+            Review reports submitted by customers and workers about service requests.
           </p>
         </div>
         <button
@@ -118,15 +122,20 @@ export default function AdminReports() {
           <Flag size={30} className="mx-auto text-slate-300" />
           <p className="mt-3 font-semibold text-slate-800">No reports yet</p>
           <p className="mt-1 text-sm text-slate-500">
-            Customer reports will appear here.
+            Customer and worker reports will appear here.
           </p>
         </div>
       ) : (
-        <section className="space-y-4" aria-label="Customer reports">
+        <section className="space-y-4" aria-label="Service reports">
           {reports.map((report) => {
             const status = getReportStatus(report);
             const requestId = report.serviceRequestId || report.service_request_id;
-            const customerId = report.customerId || report.customer_id;
+            const reporterId =
+              report.reporterId ||
+              report.worker_id ||
+              report.customerId ||
+              report.customer_id;
+            const reporterRole = report.reporterRole || "customer";
             const isBusy = busyId === String(report.id);
 
             return (
@@ -141,7 +150,8 @@ export default function AdminReports() {
                       {report.reason}
                     </p>
                     <p className="mt-2 break-all text-xs text-slate-500">
-                      Request: {requestId || "Unknown"} · Customer: {customerId || "Unknown"}
+                      Request: {requestId || "Unknown"} · {reporterRole}:{" "}
+                      {reporterId || "Unknown"}
                     </p>
                     <p className="mt-1 text-xs text-slate-400">
                       Submitted {formatDate(report.createdAt || report.created_at)}

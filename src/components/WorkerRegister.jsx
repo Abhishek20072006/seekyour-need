@@ -58,7 +58,7 @@ export default function WorkerRegister() {
 
     setForm((previous) => ({
       ...previous,
-      [name]: value,
+      [name]: name === "phone" ? value.replace(/\D/g, "").slice(0, 10) : value,
     }));
   }
 
@@ -98,16 +98,20 @@ export default function WorkerRegister() {
       return;
     }
 
-    if (
-      !/^[0-9+\-\s()]{7,20}$/.test(form.phone.trim()) ||
-      !/\d/.test(form.phone)
-    ) {
-      setError("Please enter a valid phone number.");
+    if (!/^\d{10}$/.test(form.phone.trim())) {
+      setError("Phone number must contain exactly 10 digits.");
       return;
     }
 
-    if (form.password.length < 6) {
-      setError("Password must contain at least 6 characters.");
+    if (
+      form.password.length < 6 ||
+      !/[a-z]/.test(form.password) ||
+      !/[A-Z]/.test(form.password) ||
+      !/[^A-Za-z0-9]/.test(form.password)
+    ) {
+      setError(
+        "Password must have at least 6 characters, one uppercase letter, one lowercase letter, and one special character."
+      );
       return;
     }
 
@@ -370,6 +374,10 @@ export default function WorkerRegister() {
                     onChange={handleChange}
                     autoComplete="tel"
                     required
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    minLength={10}
+                    maxLength={10}
                     placeholder="Your contact number"
                     className={`${inputClass} pl-10`}
                   />
@@ -542,6 +550,7 @@ export default function WorkerRegister() {
                     minLength={6}
                     autoComplete="new-password"
                     required
+                    title="At least 6 characters with one uppercase letter, one lowercase letter, and one special character"
                     placeholder="At least 6 characters"
                     className={`${inputClass} pl-10`}
                   />
