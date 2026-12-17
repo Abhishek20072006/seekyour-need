@@ -97,5 +97,14 @@ resolve reports at `/admin/reports`.
 Payment methods are tracking preferences only. The website does not collect
 online payments or store card/bank credentials.
 
+## Maintenance mode
+
+Apply `supabase/migrations/202612170001_platform_maintenance_mode.sql` and then
+`supabase/migrations/202612170002_enforce_platform_maintenance.sql` in the
+Supabase SQL Editor. Existing open tabs recheck the maintenance flag every 15
+seconds; the database policies also block existing non-admin sessions from
+reading or changing app data while maintenance is enabled. Admin access remains
+available to manage the platform.
+
 Admin routes are protected in the UI and must also be enforced by Supabase RLS.
 Never place a Supabase `service_role` key in frontend environment variables.

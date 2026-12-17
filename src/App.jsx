@@ -65,24 +65,36 @@ export default function App() {
         if (active) setMaintenanceEnabled(enabled);
       } catch (error) {
         console.error("Unable to load maintenance mode:", error);
-        if (active) setMaintenanceEnabled(false);
+        if (active) setMaintenanceEnabled(true);
       }
     };
 
     loadMaintenanceMode();
+    const maintenanceRefresh = window.setInterval(
+      loadMaintenanceMode,
+      15000
+    );
+    const refreshWhenVisible = () => {
+      if (!document.hidden) loadMaintenanceMode();
+    };
     window.addEventListener(
       "seekyourneed-maintenance-change",
       loadMaintenanceMode
     );
     window.addEventListener("storage", loadMaintenanceMode);
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
 
     return () => {
       active = false;
+      window.clearInterval(maintenanceRefresh);
       window.removeEventListener(
         "seekyourneed-maintenance-change",
         loadMaintenanceMode
       );
       window.removeEventListener("storage", loadMaintenanceMode);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, []);
 
