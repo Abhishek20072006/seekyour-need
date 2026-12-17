@@ -4,11 +4,16 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock3,
+  Power,
   RefreshCw,
   UserX,
   Users,
 } from "lucide-react";
-import { getAdminWorkerRecords } from "../../lib/auth";
+import {
+  getAdminWorkerRecords,
+  getMaintenanceMode,
+  setMaintenanceMode,
+} from "../../lib/auth";
 
 const STATUS_CARDS = [
   {
@@ -47,6 +52,10 @@ export default function AdminDashboard() {
   const [workers, setWorkers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [maintenanceEnabled, setMaintenanceEnabled] = useState(false);
+  const [maintenanceLoading, setMaintenanceLoading] = useState(true);
+  const [maintenanceSaving, setMaintenanceSaving] = useState(false);
+  const [maintenanceNotice, setMaintenanceNotice] = useState("");
 
   const loadWorkers = useCallback(async () => {
     setLoading(true);
@@ -93,6 +102,64 @@ export default function AdminDashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    getMaintenanceMode()
+      .then((enabled) => {
+        if (isMounted) setMaintenanceEnabled(enabled);
+      })
+      .catch((err) => {
+        if (isMounted) {
+          console.error("Unable to load maintenance mode:", err);
+          setError(err?.message || "Could not load maintenance mode.");
+        }
+      })
+      .finally(() => {
+        if (isMounted) setMaintenanceLoading(false);
+      });
+
+    const handleMaintenanceChange = (event) => {
+      if (isMounted && typeof event.detail?.enabled === "boolean") {
+        setMaintenanceEnabled(event.detail.enabled);
+        setMaintenanceLoading(false);
+      }
+    };
+
+    window.addEventListener(
+      "seekyourneed-maintenance-change",
+      handleMaintenanceChange
+    );
+    return () => {
+      isMounted = false;
+      window.removeEventListener(
+        "seekyourneed-maintenance-change",
+        handleMaintenanceChange
+      );
+    };
+  }, []);
+
+  async function handleMaintenanceToggle() {
+    const nextEnabled = !maintenanceEnabled;
+    setMaintenanceSaving(true);
+    setMaintenanceNotice("");
+    setError("");
+
+    try {
+      await setMaintenanceMode(nextEnabled);
+      setMaintenanceEnabled(nextEnabled);
+      setMaintenanceNotice(
+        nextEnabled
+          ? "Maintenance mode is ON. Customer and worker access is blocked."
+          : "Maintenance mode is OFF. All users can access the website."
+      );
+    } catch (err) {
+      setError(err?.message || "Could not update maintenance mode.");
+    } finally {
+      setMaintenanceSaving(false);
+    }
+  }
+
   const counts = useMemo(
     () => ({
       all: workers.length,
@@ -137,6 +204,62 @@ export default function AdminDashboard() {
           Refresh data
         </button>
       </header>
+
+      <section
+        aria-label="Maintenance mode"
+        className={`flex flex-col justify-between gap-4 rounded-2xl border p-5 shadow-sm sm:flex-row sm:items-center ${
+          maintenanceEnabled
+            ? "border-amber-300 bg-amber-50"
+            : "border-slate-200 bg-white"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <span
+            className={`mt-0.5 rounded-xl p-2.5 ${
+              maintenanceEnabled
+                ? "bg-amber-200 text-amber-900"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            <Power size={20} />
+          </span>
+          <div>
+            <p className="font-bold text-slate-900">Maintenance mode</p>
+            <p className="mt-1 text-sm font-semibold text-slate-600">
+              {maintenanceLoading
+                ? "Checking maintenance status..."
+                : maintenanceEnabled
+                  ? "ON - Customer and worker access is blocked"
+                  : "OFF - Normal access is active"}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleMaintenanceToggle}
+          disabled={maintenanceLoading || maintenanceSaving}
+          className={`inline-flex min-w-32 items-center justify-center rounded-xl px-4 py-2.5 text-sm font-bold text-white transition disabled:cursor-wait disabled:opacity-60 ${
+            maintenanceEnabled
+              ? "bg-amber-600 hover:bg-amber-700"
+              : "bg-slate-900 hover:bg-slate-800"
+          }`}
+        >
+          {maintenanceSaving
+            ? "Saving..."
+            : maintenanceEnabled
+              ? "Turn OFF"
+              : "Turn ON"}
+        </button>
+      </section>
+
+      {maintenanceNotice && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800"
+        >
+          {maintenanceNotice}
+        </div>
+      )}
 
       {error && (
         <div

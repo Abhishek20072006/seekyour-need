@@ -7,6 +7,7 @@ const WORKER_PROFILES_KEY = "seekyourneed_worker_profiles";
 const SERVICE_REPORTS_KEY = "seekyourneed_service_reports";
 const WORKER_REPORTS_KEY = "seekyourneed_worker_service_reports";
 const COMMISSION_PAYMENT_SETTINGS_KEY = "seekyourneed_commission_payment_settings";
+const MAINTENANCE_MODE_KEY = "seekyourneed_maintenance_mode";
 const SERVICE_REPORT_REASONS = [
   "Safety concern",
   "Service quality",
@@ -1848,6 +1849,66 @@ export async function markRequestPaymentReceived(requestId) {
   requests[index] = updated;
   writeStorage(REQUESTS_KEY, requests);
   return updated;
+}
+
+export async function getMaintenanceMode() {
+  if (isSupabaseConfigured) {
+    const { data, error } = await getSupabase()
+      .from("platform_settings")
+      .select("maintenance_enabled")
+      .eq("id", true)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Unable to load maintenance mode: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return Boolean(data?.maintenance_enabled);
+  }
+
+  try {
+    return readStorage(MAINTENANCE_MODE_KEY, false) === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function setMaintenanceMode(enabled) {
+  assertAdmin();
+  const maintenanceEnabled = Boolean(enabled);
+
+  if (isSupabaseConfigured) {
+    const { error } = await getSupabase()
+      .from("platform_settings")
+      .upsert(
+        {
+          id: true,
+          maintenance_enabled: maintenanceEnabled,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "id" }
+      );
+
+    if (error) {
+      throw new Error(`Unable to update maintenance mode: ${error.message}`, {
+        cause: error,
+      });
+    }
+  } else {
+    writeStorage(MAINTENANCE_MODE_KEY, maintenanceEnabled);
+  }
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("seekyourneed-maintenance-change", {
+        detail: { enabled: maintenanceEnabled },
+      })
+    );
+  }
+
+  return maintenanceEnabled;
 }
 
 const EMPTY_COMMISSION_PAYMENT_SETTINGS = {
