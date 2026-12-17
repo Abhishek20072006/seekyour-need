@@ -286,6 +286,7 @@ function Services() {
   const [workerProfilesError, setWorkerProfilesError] = useState("");
 
   const [bookingDetails, setBookingDetails] = useState("");
+  const [preferredTime, setPreferredTime] = useState("");
 
   const [formError, setFormError] = useState("");
 
@@ -503,6 +504,7 @@ function Services() {
     setSelectedWorkerId("");
 
     setBookingDetails("");
+    setPreferredTime("");
 
     setFormError("");
 
@@ -531,9 +533,10 @@ function Services() {
       !customerLocation.trim() ||
       !serviceCity ||
       !serviceLocality ||
+      !preferredTime ||
       !bookingDetails.trim()
     ) {
-      setFormError("Please complete your name, phone, full service address, and service requirement.");
+      setFormError("Please complete your name, phone, full service address, preferred time, and service requirement.");
       return;
     }
     if (
@@ -582,6 +585,8 @@ function Services() {
         location: fullServiceAddress,
         serviceAddress: fullServiceAddress,
         details: bookingDetails.trim(),
+        bookingTime: preferredTime,
+        preferredTime,
         estimatedPrice: Number(selectedService.price || 0),
         estimatedDuration: selectedService.duration,
         paymentMethod,
@@ -598,6 +603,7 @@ function Services() {
       setSelectedWorkerId("");
       setPaymentMethod("Cash");
       setBookingDetails("");
+      setPreferredTime("");
       setFormError("");
       navigate("/my-requests");
     } catch (error) {
@@ -1147,6 +1153,20 @@ function Services() {
                 <p className="mt-2 text-xs leading-5 text-gray-500">
                   Pay the worker directly after service. This website does not collect payments.
                 </p>
+              </div>
+
+              <div>
+                <label htmlFor="servicePreferredTime" className="mb-2 block text-sm font-semibold text-gray-700">
+                  Preferred Time <span className="text-red-500">*</span>
+                </label>
+                <input
+                  id="servicePreferredTime"
+                  type="time"
+                  required
+                  value={preferredTime}
+                  onChange={(event) => setPreferredTime(event.target.value)}
+                  className="w-full rounded-xl border border-gray-200 px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
               </div>
 
               <div>

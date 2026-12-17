@@ -17,11 +17,9 @@ import {
   Phone,
 
   SlidersHorizontal,
-
   CheckCircle2,
-
   UserRound,
-
+  X,
 } from "lucide-react";
 
 import {
@@ -523,37 +521,53 @@ export default function FindWorkers() {
         </header>
 
         {message && (
-
           <div
-
-            role="status"
-
-            className="mb-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
-
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setMessage("");
+            }}
           >
-
-            <CheckCircle2 size={19} className="mt-0.5 shrink-0" />
-
-            <div>
-
-              <p className="font-semibold">{message}</p>
-
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="booking-success-title"
+              className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl sm:p-8"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <CheckCircle2
+                    size={24}
+                    className="shrink-0 text-emerald-600"
+                    aria-hidden="true"
+                  />
+                  <h2
+                    id="booking-success-title"
+                    className="text-xl font-bold text-slate-900"
+                  >
+                    Booking request submitted
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMessage("")}
+                  className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100"
+                  aria-label="Close booking confirmation"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <p role="status" className="mt-4 text-sm leading-6 text-slate-700">
+                {message}
+              </p>
               <Link
-
                 to="/my-requests"
-
-                className="mt-1 inline-block font-semibold underline"
-
+                onClick={() => setMessage("")}
+                className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition hover:bg-indigo-700"
               >
-
                 View My Requests
-
               </Link>
-
-            </div>
-
+            </section>
           </div>
-
         )}
 
         {error && !selectedWorker && (
